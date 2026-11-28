@@ -2,7 +2,7 @@
 -- vendas só pelas funções, troca abatendo o valor, limite do plano, vitrine e relatório.
 begin;
 \ir _fixtures.psql
-select plan(32);
+select plan(38);
 
 -- Fixtures: f101 (vendedor A) e f102 (vendedor A2) disputam o veículo f001 (R$ 50.000).
 -- f002 é um segundo veículo da loja A, sem negociação.
@@ -70,14 +70,35 @@ select throws_ok($$update public.negotiations set offered_price = 1 where id = '
 select throws_ok($$update public.negotiations set stage = 'perdido' where id = 'a0000000-0000-0000-0000-00000000f101'$$,
   'P0001', null, 'negociação com pagamento confirmado não vira perdida');
 
--- 7. Venda fechada: valor a pagar considera a troca; o preço da venda é o cheio.
+-- 7. Uma venda só encerra a concorrente se ela não tiver recebimento confirmado.
 :as_admin_a
+insert into public.payments (id, company_id, negotiation_id, amount, method, created_by) values
+  ('a0000000-0000-0000-0000-00000000e504', 'a0000000-0000-0000-0000-000000000001',
+   'a0000000-0000-0000-0000-00000000f102', 100, 'pix', 'a0000000-0000-0000-0000-0000000000ad');
+select lives_ok($$select public.set_payment_status('a0000000-0000-0000-0000-00000000e504', 'paid')$$,
+  'registra recebimento parcial na negociação concorrente');
+select throws_ok($$select public.set_payment_status('a0000000-0000-0000-0000-00000000e501', 'paid')$$,
+  'P0001', 'Estorne o pagamento confirmado na outra negociação deste veículo antes de concluir a venda.',
+  'recebimento concorrente bloqueia o fechamento');
+select is((select status from public.payments where id = 'a0000000-0000-0000-0000-00000000e501'),
+  'pending', 'pagamento que concluiria a venda permanece pendente');
+select lives_ok($$select public.set_payment_status('a0000000-0000-0000-0000-00000000e504', 'refunded')$$,
+  'estorna recebimento da negociação concorrente antes da venda');
+
+-- Venda fechada: valor a pagar considera a troca; o preço da venda é o cheio.
 select lives_ok($$select public.set_payment_status('a0000000-0000-0000-0000-00000000e501', 'paid')$$, 'segundo pagamento fecha a venda');
 :as_postgres
 select is((select final_price from public.sales where negotiation_id = 'a0000000-0000-0000-0000-00000000f101'), 50000.00::numeric,
   'venda pelo preço cheio, com 40.000 pagos e 10.000 em troca');
 select is((select sale_date from public.sales where negotiation_id = 'a0000000-0000-0000-0000-00000000f101'), public.local_today(),
   'data da venda no fuso de São Paulo');
+select is((select stage from public.negotiations where id = 'a0000000-0000-0000-0000-00000000f102'),
+  'perdido', 'venda encerra a negociação concorrente');
+:as_seller_a2
+select is(rls_test.visible($$select 1 from public.interaction_history
+  where negotiation_id = 'a0000000-0000-0000-0000-00000000f102'
+    and description = 'Veículo vendido em outra negociação.'$$),
+  1, 'responsável vê o motivo automático no histórico');
 
 -- 8. Venda fechada não muda de etapa nem de troca.
 :as_seller_a

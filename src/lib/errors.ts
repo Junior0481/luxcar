@@ -30,6 +30,7 @@ const DEFAULT_USER_MESSAGE: Record<AppErrorKind, string> = {
 
 const businessMessages = new Set([
   'Este veículo já foi vendido.',
+  'Estorne o pagamento confirmado na outra negociação deste veículo antes de concluir a venda.',
   'Este veículo já foi vendido em outra negociação.',
   'Este veículo já foi vendido; a negociação não pode ser reaberta.',
   'O veículo da negociação não pode ser trocado. Crie uma nova negociação.',
@@ -37,7 +38,6 @@ const businessMessages = new Set([
   'Há pagamento confirmado nesta negociação. Estorne-o antes de marcá-la como perdida.',
   'O valor proposto fica fixo depois do primeiro pagamento confirmado.',
   'Negociação finalizada ou perdida não recebe novos pagamentos.',
-  'Negociação perdida não recebe pagamento. Reabra a negociação antes.',
   'A troca não muda depois da venda fechada.',
   'Relatórios não estão disponíveis no plano atual.',
   'Selecione um veículo disponível desta loja.',
@@ -128,11 +128,18 @@ export function normalizeSupabaseError(error: unknown): AppError {
     if (message.startsWith('Pagamentos pagos (') || message === 'A negociação é finalizada quando os pagamentos confirmados cobrem o valor.') {
       userMessage = 'Ainda há saldo a receber. Confirme os pagamentos restantes para concluir a venda.';
     }
+    if (message === 'Negociação perdida não recebe pagamento. Reabra a negociação antes.') {
+      userMessage = 'Esta negociação está encerrada e não recebe novos pagamentos.';
+    }
     if (message === 'Transição de pagamento inválida') {
       userMessage = 'Este pagamento já mudou de status. Atualize a lista antes de tentar novamente.';
     }
     if (userMessage) return new AppError('conflict', { userMessage, technical: message, cause: error });
   }
+  if (code === '55P03') {
+    return new AppError('conflict', { userMessage: 'Outra operação está atualizando este veículo. Tente novamente em instantes.', technical: message, cause: error });
+  }
+
   // Sem linha em .single() → PGRST116
   if (code === 'PGRST116') {
     return new AppError('not_found', { technical: message, cause: error });
