@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { FormEvent, useEffect, useState } from 'react';
 import { AlertCircle, RefreshCw, Users } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -37,7 +38,7 @@ export function Team() {
       setMembers(team);
       setPlanLimits(plan);
     } catch (err: any) {
-      setError(err.message || 'Erro ao carregar colaboradores da empresa.');
+      setError(toUserMessage(err, 'Erro ao carregar colaboradores da empresa.'));
     } finally {
       setLoading(false);
     }
@@ -59,7 +60,7 @@ export function Team() {
       setMessage('Acesso criado com sucesso.');
       await loadMembers();
     } catch (error: any) {
-      setMessage(error.message || 'Não foi possível criar o acesso.');
+      setMessage(toUserMessage(error, 'Não foi possível criar o acesso.'));
     } finally {
       setSaving(false);
     }

@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { supabase, Vehicle } from "../../lib/supabase";
@@ -78,7 +79,7 @@ export function Vehicles() {
       setVehicles(data || []);
     } catch (err: any) {
       console.error("Error loading vehicles:", err);
-      const text = err?.message || "Erro ao carregar veículos.";
+      const text = toUserMessage(err, "Erro ao carregar veículos.");
       if (silent) {
         toast.error(`Ação concluída, mas não foi possível atualizar a lista: ${text}`);
       } else {
@@ -137,7 +138,7 @@ export function Vehicles() {
       toast.success("Veículo excluído com sucesso.");
       loadVehicles({ silent: true });
     } catch (error: any) {
-      toast.error("Erro ao excluir veículo: " + (error.message || "Erro desconhecido"));
+      toast.error(toUserMessage(error, 'Não foi possível excluir o veículo. Tente novamente.'));
     } finally {
       setVehicleToDelete(null);
     }

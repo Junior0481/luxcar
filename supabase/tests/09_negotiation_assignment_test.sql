@@ -2,7 +2,7 @@
 -- da própria loja, nunca de outra loja. Vendedor não atribui negociação a colega.
 begin;
 \ir _fixtures.psql
-select plan(7);
+select plan(9);
 
 -- Admin A
 :as_admin_a
@@ -19,6 +19,13 @@ select is(rls_test.affected($$update public.negotiations set seller_id = 'a00000
 select throws_ok(
   $$update public.negotiations set seller_id = 'b0000000-0000-0000-0000-0000000000b1' where id = 'a0000000-0000-0000-0000-00000000f102'$$,
   '42501', null, 'admin A não reatribui negociação para vendedor de outra loja');
+
+select lives_ok(
+  $$insert into public.negotiations (company_id, vehicle_id, seller_id, client_name)
+    values ('a0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-00000000f001', 'a0000000-0000-0000-0000-0000000000ad', 'Negociação do administrador')$$,
+  'admin A cria negociação em seu nome');
+select is(rls_test.affected($$update public.negotiations set stage = 'avaliacao' where client_name = 'Negociação do administrador'$$),
+  1, 'admin A atualiza negociação em seu nome');
 
 -- Vendedor A
 :as_seller_a

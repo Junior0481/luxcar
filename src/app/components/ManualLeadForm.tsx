@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { maskPhone, PHONE_MAX_LENGTH } from '../../lib/format';
 import { useState, useEffect, useRef } from 'react';
 import { supabase, Vehicle, Profile } from '../../lib/supabase';
@@ -149,7 +150,7 @@ export function ManualLeadForm({ open = true, onClose, onSuccess }: ManualLeadFo
       onClose();
     } catch (err: any) {
       console.error('Error inserting manual lead:', err);
-      setError(err?.message || 'Erro ao cadastrar lead.');
+      setError(toUserMessage(err, 'Erro ao cadastrar lead.'));
     } finally {
       setLoading(false);
     }

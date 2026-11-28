@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { maskPhone, PHONE_MAX_LENGTH } from '../../lib/format';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -44,7 +45,7 @@ export function ClientRegister() {
         navigate('/client/login');
       }, 2000);
     } catch (err: any) {
-      setError(err.message || 'Erro ao criar conta. Tente novamente.');
+      setError(toUserMessage(err, 'Erro ao criar conta. Tente novamente.'));
     } finally {
       setLoading(false);
     }

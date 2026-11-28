@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { useState, useEffect, useRef } from 'react';
 import { supabase, type Lead, type Vehicle } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -183,7 +184,7 @@ export function NegotiationForm({ open = true, onClose, lead, initialVehicle, on
       onCreated?.(negotiationId);
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Erro ao criar negociação');
+      setError(toUserMessage(err, 'Erro ao criar negociação'));
     } finally {
       setLoading(false);
     }

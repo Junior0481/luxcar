@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { useState, useEffect, useRef } from 'react';
 import { supabase, TradeInVehicle } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -138,7 +139,7 @@ export function TradeInVehicleForm({ open = true, negotiationId, companyId, exis
         setImagePhotos((current) => current.map((photo) => photo.id === id ? { ...photo, url, uploading: false, newUpload: true } : photo));
       } catch (uploadError) {
         if (!cancelledImageUploads.current.has(id)) {
-          const detail = uploadError instanceof Error ? uploadError.message : 'Falha ao enviar a foto.';
+          const detail = toUserMessage(uploadError, 'Falha ao enviar a foto.');
           toast.error(`${file.name}: ${detail}`);
           setImagePhotos((current) => current.filter((photo) => photo.id !== id));
         }
@@ -157,7 +158,7 @@ export function TradeInVehicleForm({ open = true, negotiationId, companyId, exis
       URL.revokeObjectURL(photo.url);
     } else if (photo.newUpload) {
       void deleteVehicleImage(photo.url).catch((deleteError) => {
-        toast.error(deleteError instanceof Error ? deleteError.message : 'Não foi possível remover a foto do Storage.');
+        toast.error(toUserMessage(deleteError, 'Não foi possível remover a foto.'));
       });
     } else if (!photo.url.startsWith('data:')) {
       imagesToDeleteAfterSave.current.add(photo.url);
@@ -171,7 +172,7 @@ export function TradeInVehicleForm({ open = true, negotiationId, companyId, exis
     setImagePhotos((current) => current.filter((photo) => !photo.newUpload));
     onClose();
     void Promise.all(uploadsToDiscard.map((url) => deleteVehicleImage(url).catch((deleteError) => {
-      toast.error(deleteError instanceof Error ? deleteError.message : 'Não foi possível remover uma foto não salva.');
+      toast.error(toUserMessage(deleteError, 'Não foi possível remover uma foto não salva.'));
     })));
   };
 
@@ -179,7 +180,7 @@ export function TradeInVehicleForm({ open = true, negotiationId, companyId, exis
     const removed = Array.from(imagesToDeleteAfterSave.current);
     imagesToDeleteAfterSave.current.clear();
     await Promise.all(removed.map((url) => deleteVehicleImage(url).catch((deleteError) => {
-      toast.error(deleteError instanceof Error ? deleteError.message : 'Não foi possível remover uma foto antiga do Storage.');
+      toast.error(toUserMessage(deleteError, 'Não foi possível remover uma foto antiga.'));
     })));
   };
 
@@ -230,7 +231,7 @@ export function TradeInVehicleForm({ open = true, negotiationId, companyId, exis
       if (err.code === '42P01') {
         setError('A tabela de veículos na troca ainda não existe no banco. Execute o SQL complementar para habilitar este módulo.');
       } else {
-        setError(err.message || 'Erro ao salvar veículo de troca');
+        setError(toUserMessage(err, 'Erro ao salvar veículo de troca'));
       }
     } finally {
       setLoading(false);

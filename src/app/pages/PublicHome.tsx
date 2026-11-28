@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { supabase, Vehicle } from '../../lib/supabase';
@@ -134,7 +135,7 @@ export function PublicHome() {
       setVehicles(data || []);
     } catch (err: any) {
       console.error('Error loading vehicles:', err);
-      setError(err?.message || 'Erro ao carregar veículos do catálogo.');
+      setError(toUserMessage(err, 'Erro ao carregar veículos do catálogo.'));
     } finally {
       setLoading(false);
     }

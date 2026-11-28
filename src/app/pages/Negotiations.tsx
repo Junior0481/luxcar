@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { supabase, Negotiation, Vehicle, Profile } from '../../lib/supabase';
@@ -74,7 +75,7 @@ export function Negotiations() {
       setNegotiations(data || []);
     } catch (err: any) {
       console.error('Error loading negotiations:', err);
-      const text = err?.message || 'Erro ao carregar negociações.';
+      const text = toUserMessage(err, 'Erro ao carregar negociações.');
       if (silent) {
         toast.error(`Ação concluída, mas não foi possível atualizar a lista: ${text}`);
       } else {

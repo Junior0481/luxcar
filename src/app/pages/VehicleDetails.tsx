@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router';
 import { supabase, Vehicle, VehicleCost, Negotiation } from '../../lib/supabase';
@@ -112,7 +113,7 @@ export function VehicleDetails() {
       if (negotiationsRes.data) setNegotiations(negotiationsRes.data);
     } catch (err: any) {
       console.error('Error loading vehicle details:', err);
-      const text = err?.message || 'Erro ao carregar detalhes do veículo.';
+      const text = toUserMessage(err, 'Erro ao carregar detalhes do veículo.');
       if (silent) {
         toast.error(`Ação concluída, mas não foi possível atualizar os detalhes: ${text}`);
       } else {
@@ -144,7 +145,7 @@ export function VehicleDetails() {
       setVehicle({ ...vehicle, status });
       toast.success('Status do veículo atualizado.');
     } catch (err: any) {
-      toast.error(err?.message || 'Não foi possível atualizar o status do veículo.');
+      toast.error(toUserMessage(err, 'Não foi possível atualizar o status do veículo.'));
     } finally {
       setUpdatingStatus(false);
     }

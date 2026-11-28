@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { useEffect, useState } from 'react';
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { AlertCircle, BarChart3, Car, DollarSign, Handshake, RefreshCw, TrendingUp } from 'lucide-react';
@@ -133,7 +134,7 @@ export function Reports() {
       );
     } catch (err: any) {
       console.error('Error loading reports:', err);
-      setError(err?.message || 'Erro ao carregar dados dos relatórios.');
+      setError(toUserMessage(err, 'Erro ao carregar dados dos relatórios.'));
     } finally {
       setLoading(false);
     }

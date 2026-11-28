@@ -1,3 +1,4 @@
+import { toFunctionUserMessage } from '../../lib/errors';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AlertCircle, CheckCircle2, CreditCard, LoaderCircle, Mail } from 'lucide-react';
@@ -43,11 +44,8 @@ export function RegisterConfirmation() {
 
     const { error } = await supabase.functions.invoke('subscription-register', { body: draft });
     if (error) {
-      let responseError: string | undefined;
-      const response = (error as { context?: Response }).context;
-      if (response) responseError = (await response.clone().json().catch(() => null))?.error;
       setStatus('error');
-      setMessage(responseError || error.message || 'Não foi possível concluir o cadastro. Tente novamente.');
+      setMessage(await toFunctionUserMessage(error, 'Não foi possível concluir o cadastro. Tente novamente.'));
       return;
     }
 

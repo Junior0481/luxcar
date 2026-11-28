@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { createVehicleCost } from '../../services';
@@ -73,7 +74,7 @@ export function CostForm({ open = true, vehicleId, onClose }: CostFormProps) {
       });
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Erro ao salvar custo');
+      setError(toUserMessage(err, 'Erro ao salvar custo'));
     } finally {
       setLoading(false);
     }

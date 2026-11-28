@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase, Lead, Vehicle, Profile } from '../../lib/supabase';
 import { useNavigate } from 'react-router';
@@ -113,7 +114,7 @@ export function Leads() {
       setLeads((data as LeadWithDetails[]) || []);
     } catch (err: any) {
       console.error('Error loading leads:', err);
-      const text = err?.message || 'Erro ao carregar leads.';
+      const text = toUserMessage(err, 'Erro ao carregar leads.');
       if (silent) {
         toast.error(`Ação concluída, mas não foi possível atualizar a lista: ${text}`);
       } else {

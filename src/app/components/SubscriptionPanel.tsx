@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CreditCard, LoaderCircle } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -95,7 +96,7 @@ export function SubscriptionPanel({ ctx }: { ctx: TenantContext }) {
         }
         setPayments(history);
       } catch (loadError) {
-        if (active) setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar a assinatura.');
+        if (active) setError(toUserMessage(loadError, 'Não foi possível carregar a assinatura.'));
       } finally {
         if (active) setLoading(false);
       }
@@ -150,7 +151,7 @@ export function SubscriptionPanel({ ctx }: { ctx: TenantContext }) {
       rememberCheckoutBaseline(subscription);
       window.location.href = charge.url;
     } catch (payError) {
-      setError(payError instanceof Error ? payError.message : 'Não foi possível gerar a cobrança.');
+      setError(toUserMessage(payError, 'Não foi possível gerar a cobrança.'));
       setPaying(false);
     }
   };

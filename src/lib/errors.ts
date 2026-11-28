@@ -28,6 +28,50 @@ const DEFAULT_USER_MESSAGE: Record<AppErrorKind, string> = {
   unknown: 'Algo deu errado. Tente novamente em instantes.',
 };
 
+const businessMessages = new Set([
+  'Este veículo já foi vendido.',
+  'Este veículo já foi vendido em outra negociação.',
+  'Este veículo já foi vendido; a negociação não pode ser reaberta.',
+  'O veículo da negociação não pode ser trocado. Crie uma nova negociação.',
+  'Venda fechada não muda de etapa. Para desfazer, cancele ou estorne o pagamento.',
+  'Há pagamento confirmado nesta negociação. Estorne-o antes de marcá-la como perdida.',
+  'O valor proposto fica fixo depois do primeiro pagamento confirmado.',
+  'Negociação finalizada ou perdida não recebe novos pagamentos.',
+  'Negociação perdida não recebe pagamento. Reabra a negociação antes.',
+  'A troca não muda depois da venda fechada.',
+  'Relatórios não estão disponíveis no plano atual.',
+  'Selecione um veículo disponível desta loja.',
+  'Este lead já foi encerrado ou escalado para negociação.',
+]);
+
+const functionMessages = new Set([
+  'Informe e-mail ou telefone para contato.',
+  'Informe um nome com até 120 caracteres.',
+  'E-mail inválido.',
+  'Telefone inválido.',
+  'A mensagem excede o limite de 2000 caracteres.',
+  'Este veículo não está disponível para contato.',
+  'Informe uma referência de pagamento e um valor válido.',
+  'Entregue o acesso e aguarde o primeiro login do proprietário antes de concluir a implantação.',
+  'Solicitação não encontrada, já processada ou em processamento.',
+  'O email já está vinculado a uma conta que não pode ser usada como proprietário.',
+  'Limite de usuários do plano atingido.',
+  'Já existe uma conta com este email.',
+  'A senha inicial deve ter pelo menos 8 caracteres.',
+  'Confirme seu email antes de pagar.',
+  'Confirme seu email antes de enviar a solicitação.',
+  'Confira os dados obrigatórios e tente novamente.',
+  'O endereço curto da loja contém caracteres inválidos.',
+  'O email confirmado não corresponde ao cadastro.',
+  'Use um email que não seja temporário ou descartável.',
+  'Esta conta não pode ser usada para solicitar uma nova loja.',
+  'O CEP não corresponde à cidade e ao estado selecionados.',
+  'Plano selecionado indisponível. Atualize a página e tente novamente.',
+  'Já existe uma solicitação com este endereço curto. Escolha outro.',
+  'Nenhuma solicitação aguardando pagamento para este email.',
+  'Assinatura cancelada não pode ser renovada por aqui.',
+]);
+
 export class AppError extends Error {
   readonly kind: AppErrorKind;
   /** Mensagem segura, pronta para exibir ao usuário final. */
@@ -59,9 +103,36 @@ export function normalizeSupabaseError(error: unknown): AppError {
 
   const e = error as { code?: string; message?: string; status?: number; details?: string } | null;
   const code = e?.code;
-  const message = e?.message;
+  const message = typeof e?.message === 'string' ? e.message : undefined;
   const status = e?.status;
 
+  if (code === 'invalid_credentials' || message === 'Invalid login credentials') {
+    return new AppError('auth', { userMessage: 'E-mail ou senha incorretos. Confira os dados e tente novamente.', technical: message, cause: error });
+  }
+  if (code === 'email_not_confirmed') {
+    return new AppError('auth', { userMessage: 'Confirme seu e-mail antes de entrar. Confira também a caixa de spam.', technical: message, cause: error });
+  }
+  if (code === 'user_already_exists' || code === 'email_exists') {
+    return new AppError('conflict', { userMessage: 'Já existe uma conta com este e-mail. Entre ou recupere sua senha.', technical: message, cause: error });
+  }
+  if (code === 'weak_password') {
+    return new AppError('validation', { userMessage: 'Escolha uma senha mais forte e tente novamente.', technical: message, cause: error });
+  }
+  if (status === 429 || code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit') {
+    return new AppError('validation', { userMessage: 'Muitas tentativas. Aguarde alguns instantes antes de tentar novamente.', technical: message, cause: error });
+  }
+  if (message && (code === 'P0001' || code === '23514')) {
+    let userMessage = businessMessages.has(message) ? message : undefined;
+    if (/^O pagamento ultrapassa o valor a pagar\. Saldo disponível: R\$ \d+(\.\d+)?\.?$/.test(message) ||
+        /^Limite de \d+ veículos do plano atingido\.$/.test(message)) userMessage = message;
+    if (message.startsWith('Pagamentos pagos (') || message === 'A negociação é finalizada quando os pagamentos confirmados cobrem o valor.') {
+      userMessage = 'Ainda há saldo a receber. Confirme os pagamentos restantes para concluir a venda.';
+    }
+    if (message === 'Transição de pagamento inválida') {
+      userMessage = 'Este pagamento já mudou de status. Atualize a lista antes de tentar novamente.';
+    }
+    if (userMessage) return new AppError('conflict', { userMessage, technical: message, cause: error });
+  }
   // Sem linha em .single() → PGRST116
   if (code === 'PGRST116') {
     return new AppError('not_found', { technical: message, cause: error });
@@ -69,7 +140,9 @@ export function normalizeSupabaseError(error: unknown): AppError {
   // Violações de constraint do Postgres
   if (code === '23505') {
     return new AppError('conflict', {
-      userMessage: 'Já existe um registro com esses dados.',
+      userMessage: /(?:vehicles.*plate|plate.*vehicles)/i.test(message ?? '')
+        ? 'Placa já cadastrada. Confira a placa ou procure o veículo no estoque.'
+        : 'Já existe um registro com esses dados.',
       technical: message,
       cause: error,
     });
@@ -82,10 +155,10 @@ export function normalizeSupabaseError(error: unknown): AppError {
     });
   }
   // RLS / permissão
-  if (code === '42501' || status === 403) {
+  if (code === '42501' || status === 403 || /row.level security policy/i.test(message ?? '')) {
     return new AppError('forbidden', { technical: message, cause: error });
   }
-  if (status === 401) {
+  if (status === 401 || code === 'PGRST301' || code === 'session_expired') {
     return new AppError('auth', { technical: message, cause: error });
   }
   if (status === 404) {
@@ -98,8 +171,32 @@ export function normalizeSupabaseError(error: unknown): AppError {
   return new AppError('unknown', { technical: message, cause: error });
 }
 
-/** Extrai a mensagem segura de qualquer erro. Nunca lança. */
-export function toUserMessage(error: unknown): string {
-  if (error instanceof AppError) return error.userMessage;
-  return normalizeSupabaseError(error).userMessage;
+/** Extrai uma mensagem segura e usa a ação da tela quando a causa é desconhecida. */
+export function toUserMessage(error: unknown, fallback = DEFAULT_USER_MESSAGE.unknown): string {
+  const normalized = normalizeSupabaseError(error);
+  return normalized.userMessage === DEFAULT_USER_MESSAGE.unknown ? fallback : normalized.userMessage;
+}
+
+/** Respostas de funções legadas podem incluir detalhes internos em `error`. */
+export async function toFunctionUserMessage(error: unknown, fallback: string, responseError?: unknown): Promise<string> {
+  const original = error instanceof AppError ? error.cause : error;
+  const context = (original as { context?: unknown } | null)?.context;
+  const response = context instanceof Response ? context : null;
+  const body = response && !response.bodyUsed ? await response.clone().json().catch(() => null) : null;
+  const message: unknown = responseError ?? body?.error;
+
+  if (typeof message === 'string') {
+    if (functionMessages.has(message)) return message;
+    if (message.startsWith('Cobrança criada, mas não foi registrada:')) {
+      return 'A cobrança foi criada, mas falta confirmar o registro. Confira o histórico antes de gerar outra.';
+    }
+    if (message.startsWith('Pagamento registrado, mas a renovação falhou:')) {
+      return 'O pagamento foi registrado. Confira a assinatura antes de tentar renovar novamente.';
+    }
+    if (/^(Status atualizado|Renovação concluída|Acesso marcado|Implantação concluída|Concessionária provisionada|Link gerado), mas /.test(message)) {
+      return 'A ação foi realizada, mas o histórico não foi atualizado. Confira o resultado antes de repetir.';
+    }
+  }
+
+  return toUserMessage(response ? { status: response.status } : error, fallback);
 }
