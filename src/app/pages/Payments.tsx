@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { FormEvent, useEffect, useState } from 'react';
 import { AlertCircle, CreditCard, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -91,7 +92,7 @@ export function Payments() {
       ]);
 
       if (paymentResult.error) {
-        throw new Error(paymentResult.error.code === '42P01' ? 'Execute a migração white label para habilitar pagamentos.' : paymentResult.error.message);
+        throw paymentResult.error;
       }
       if (negotiationResult.error) {
         throw negotiationResult.error;
@@ -100,7 +101,7 @@ export function Payments() {
       setPayments((paymentResult.data as PaymentRow[]) || []);
       setNegotiations(negotiationResult.data || []);
     } catch (err: any) {
-      setError(err.message || 'Erro ao carregar pagamentos.');
+      setError(toUserMessage(err, 'Erro ao carregar pagamentos.'));
     } finally {
       setLoading(false);
     }
@@ -133,7 +134,7 @@ export function Payments() {
       method: form.method,
       created_by: user.id
     });
-    setMessage(error ? error.message : 'Pagamento registrado.');
+    setMessage(error ? toUserMessage(error, 'Não foi possível registrar o pagamento.') : 'Pagamento registrado.');
     if (!error) {
       setForm({ negotiationId: '', amount: '', method: 'pix' });
       await load();
@@ -142,7 +143,7 @@ export function Payments() {
 
   async function updateStatus(id: string, status: Payment['status']) {
     const { error } = await setPaymentStatus(id, status);
-    setMessage(error ? error.message : 'Status do pagamento atualizado.');
+    setMessage(error ? toUserMessage(error, 'Não foi possível atualizar o pagamento. Confira o status e tente novamente.') : 'Status do pagamento atualizado.');
     if (!error) await load();
   }
 

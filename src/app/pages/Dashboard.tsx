@@ -1,3 +1,4 @@
+import { AppError, toUserMessage } from '../../lib/errors';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { Vehicle, Negotiation } from '../../lib/supabase';
@@ -59,14 +60,14 @@ export function Dashboard() {
         setLoading(true);
         setError(null);
       }
-      if (!profile?.company_id) throw new Error('Usuário sem empresa vinculada.');
+      if (!profile?.company_id) throw new AppError('validation', { userMessage: 'Usuário sem empresa vinculada.' });
       const data = await getDashboardData(tenantContextFromProfile(user?.id, profile));
       setMetrics(data.metrics);
       setRecentVehicles(data.recentVehicles);
       setRecentNegotiations(data.recentNegotiations);
     } catch (err: any) {
       console.error('Error loading dashboard data:', err);
-      const text = err?.message || 'Erro ao carregar dados do painel.';
+      const text = toUserMessage(err, 'Erro ao carregar dados do painel.');
       if (silent) {
         toast.error(`Ação concluída, mas não foi possível atualizar o painel: ${text}`);
       } else {

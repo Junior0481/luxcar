@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../../lib/errors';
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import {
@@ -119,7 +120,7 @@ export function DashboardLayout() {
       rememberCheckoutBaseline(subscription);
       window.location.href = charge.url;
     } catch (error) {
-      setPayError(error instanceof Error ? error.message : 'Não foi possível gerar a cobrança.');
+      setPayError(toUserMessage(error, 'Não foi possível gerar a cobrança.'));
       setPaying(false);
     }
   };

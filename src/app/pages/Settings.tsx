@@ -1,3 +1,4 @@
+import { AppError, toUserMessage } from '../../lib/errors';
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
@@ -117,14 +118,14 @@ export function Settings() {
 
   const validateBrandImage = async (file: File, kind: 'logo' | 'favicon') => {
     const dimensions = kind === 'logo' ? { width: 512, height: 256, label: '512 × 256 px' } : { width: 64, height: 64, label: '64 × 64 px' };
-    if (file.type !== 'image/png') throw new Error(`Envie um arquivo PNG com ${dimensions.label}.`);
-    if (file.size > 2 * 1024 * 1024) throw new Error('A imagem deve ter no máximo 2 MB.');
+    if (file.type !== 'image/png') throw new AppError('validation', { userMessage: `Envie um arquivo PNG com ${dimensions.label}.` });
+    if (file.size > 2 * 1024 * 1024) throw new AppError('validation', { userMessage: 'A imagem deve ter no máximo 2 MB.' });
     let image: ImageBitmap;
-    try { image = await createImageBitmap(file); } catch { throw new Error('Não foi possível ler a imagem. Escolha um arquivo PNG válido.'); }
+    try { image = await createImageBitmap(file); } catch { throw new AppError('validation', { userMessage: 'Não foi possível ler a imagem. Escolha um arquivo PNG válido.' }); }
     const { width, height } = image;
     image.close();
     if (width !== dimensions.width || height !== dimensions.height) {
-      throw new Error(`Dimensões incorretas: a imagem enviada tem ${width} × ${height} px. O tamanho exigido é ${dimensions.label}.`);
+      throw new AppError('validation', { userMessage: `Dimensões incorretas: a imagem enviada tem ${width} × ${height} px. O tamanho exigido é ${dimensions.label}.` });
     }
   };
 
@@ -143,7 +144,7 @@ export function Settings() {
       setBrandingForm((current) => kind === 'logo' ? { ...current, logoUrl: data.publicUrl } : { ...current, faviconUrl: data.publicUrl });
       showMessage('success', `${kind === 'logo' ? 'Logo' : 'Favicon'} enviado. Salve as alterações para aplicar na loja.`);
     } catch (error: any) {
-      showMessage('error', error.message || 'Não foi possível enviar a imagem.');
+      showMessage('error', toUserMessage(error, 'Não foi possível enviar a imagem.'));
     } finally {
       setUploadingBrandAsset(null);
     }
@@ -166,8 +167,8 @@ export function Settings() {
         const nextName = profileForm.fullName.trim();
         const nextEmail = profileForm.email.trim();
 
-        if (!nextName) throw new Error('Informe o nome completo.');
-        if (!nextEmail) throw new Error('Informe o email.');
+        if (!nextName) throw new AppError('validation', { userMessage: 'Informe o nome completo.' });
+        if (!nextEmail) throw new AppError('validation', { userMessage: 'Informe o email.' });
 
         if (nextName !== profile.full_name) {
           await updateUserProfile(profile.id, { full_name: nextName });
@@ -187,9 +188,9 @@ export function Settings() {
       }
 
       if (activeTab === 'security') {
-        if (!securityForm.newPassword) throw new Error('Informe a nova senha.');
-        if (securityForm.newPassword.length < 6) throw new Error('A nova senha deve ter pelo menos 6 caracteres.');
-        if (securityForm.newPassword !== securityForm.confirmPassword) throw new Error('A confirmação da senha não confere.');
+        if (!securityForm.newPassword) throw new AppError('validation', { userMessage: 'Informe a nova senha.' });
+        if (securityForm.newPassword.length < 6) throw new AppError('validation', { userMessage: 'A nova senha deve ter pelo menos 6 caracteres.' });
+        if (securityForm.newPassword !== securityForm.confirmPassword) throw new AppError('validation', { userMessage: 'A confirmação da senha não confere.' });
 
         const { error } = await supabase.auth.updateUser({ password: securityForm.newPassword });
         if (error) throw error;
@@ -199,7 +200,7 @@ export function Settings() {
       }
 
       if (activeTab === 'branding') {
-        if (profile.role !== 'administrador' || !profile.company_id) throw new Error('Apenas administradores podem alterar a marca.');
+        if (profile.role !== 'administrador' || !profile.company_id) throw new AppError('validation', { userMessage: 'Apenas administradores podem alterar a marca.' });
         const previousAssets = [company?.logo_url, company?.favicon_url].filter((value): value is string => Boolean(value));
         await updateCompanyBranding(profile.company_id, {
           name: brandingForm.name.trim(),
@@ -219,7 +220,7 @@ export function Settings() {
         showMessage('success', 'Nenhuma configuração editável nesta aba.');
       }
     } catch (error: any) {
-      showMessage('error', error.message || 'Não foi possível salvar.');
+      showMessage('error', toUserMessage(error, 'Não foi possível salvar.'));
     } finally {
       setSaving(false);
     }
@@ -262,7 +263,7 @@ export function Settings() {
 
       showMessage('success', mode === 'backup' ? 'Backup gerado.' : 'Exportação gerada.');
     } catch (error: any) {
-      showMessage('error', error.message || 'Não foi possível exportar os dados.');
+      showMessage('error', toUserMessage(error, 'Não foi possível exportar os dados.'));
     } finally {
       setSaving(false);
     }
@@ -274,7 +275,7 @@ export function Settings() {
       sessionStorage.clear();
       showMessage('success', 'Cache local limpo.');
     } catch (error: any) {
-      showMessage('error', error.message || 'Não foi possível limpar o cache.');
+      showMessage('error', toUserMessage(error, 'Não foi possível limpar o cache.'));
     }
   };
 

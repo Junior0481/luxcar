@@ -1,3 +1,4 @@
+import { AppError, normalizeSupabaseError, toUserMessage } from '../../lib/errors';
 import { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router';
 import { supabase, Negotiation, Vehicle, Profile, InteractionHistory, TradeInVehicle } from '../../lib/supabase';
@@ -128,7 +129,7 @@ export function NegotiationDetails() {
       }
     } catch (err: any) {
       console.error('Error loading negotiation details:', err);
-      const text = err?.message || 'Erro ao carregar detalhes da negociação.';
+      const text = toUserMessage(err, 'Erro ao carregar detalhes da negociação.');
       if (silent) {
         setMessage({ type: 'error', text: `Ação concluída, mas não foi possível atualizar a tela: ${text}` });
       } else {
@@ -147,12 +148,12 @@ export function NegotiationDetails() {
     const { error } = await finalizeSaleRpc(current.id);
     if (!error) return;
     if (error.code === '42501') {
-      throw new Error('Apenas o administrador da loja pode finalizar a venda.');
+      throw new AppError('forbidden', { userMessage: 'Apenas o administrador da loja pode finalizar a venda.', cause: error });
     }
     if (error.code === 'PGRST202' || error.code === '42883') {
-      throw new Error('A finalização de vendas ainda não foi configurada no banco. Aplique as migrations antes de usar.');
+      throw new AppError('unknown', { userMessage: 'A finalização de vendas está indisponível. Fale com o suporte.', cause: error });
     }
-    throw new Error(error.message || 'Não foi possível finalizar a venda.');
+    throw normalizeSupabaseError(error);
   };
 
 
@@ -173,7 +174,7 @@ export function NegotiationDetails() {
       }
       await loadNegotiationDetails({ silent: true });
     } catch (error: any) {
-      setMessage({ type: 'error', text: error.message || 'Erro ao atualizar estágio.' });
+      setMessage({ type: 'error', text: toUserMessage(error, 'Erro ao atualizar estágio.') });
     } finally {
       setUpdating(false);
     }
@@ -190,7 +191,7 @@ export function NegotiationDetails() {
       setMessage({ type: 'success', text: 'Prioridade atualizada com sucesso.' });
       await loadNegotiationDetails({ silent: true });
     } catch (error: any) {
-      setMessage({ type: 'error', text: error.message || 'Erro ao atualizar prioridade.' });
+      setMessage({ type: 'error', text: toUserMessage(error, 'Erro ao atualizar prioridade.') });
     }
   };
 

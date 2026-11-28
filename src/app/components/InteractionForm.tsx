@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { createInteraction } from '../../services';
@@ -66,7 +67,7 @@ export function InteractionForm({ open = true, negotiationId, vehicleId, onClose
       });
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Erro ao salvar interação');
+      setError(toUserMessage(err, 'Erro ao salvar interação'));
     } finally {
       setLoading(false);
     }

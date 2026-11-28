@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { normalizeSupabaseError } from '../lib/errors';
+import { AppError, normalizeSupabaseError, toFunctionUserMessage } from '../lib/errors';
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'blocked' | 'cancelled';
 
@@ -77,10 +77,8 @@ export async function listSubscriptionPayments(companyId: string): Promise<Subsc
 export async function createRenewalCharge(companyId?: string): Promise<Charge> {
   const { data, error } = await supabase.functions.invoke('create-charge', { body: { kind: 'renewal', companyId } });
   if (error || !data?.url) {
-    let message = data?.error as string | undefined;
-    const response = (error as { context?: Response } | null)?.context;
-    if (!message && response) message = (await response.clone().json().catch(() => null))?.error;
-    throw new Error(message || 'Não foi possível gerar a cobrança agora.');
+    const userMessage = await toFunctionUserMessage(error, 'Não foi possível gerar a cobrança. Tente novamente em instantes.', data?.error);
+    throw new AppError('unknown', { userMessage, cause: error ?? data?.error });
   }
   return data as Charge;
 }

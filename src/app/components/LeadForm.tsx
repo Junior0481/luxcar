@@ -1,3 +1,4 @@
+import { toFunctionUserMessage } from '../../lib/errors';
 import { maskPhone, PHONE_MAX_LENGTH } from '../../lib/format';
 import { useEffect, useRef, useState } from 'react';
 import { createLead } from '../../services/leads.service';
@@ -84,13 +85,7 @@ export function LeadForm({ open = true, vehicleId, companyId, vehicleName, onClo
 
       setSuccess(true);
     } catch (err: any) {
-      let message = err.message || 'Erro ao enviar mensagem';
-      const functionError = err.cause ?? err;
-      if (functionError.context instanceof Response) {
-        const body = await functionError.context.json().catch(() => null);
-        message = body?.error || message;
-      }
-      setError(message);
+      setError(await toFunctionUserMessage(err, 'Não foi possível enviar a mensagem. Tente novamente.'));
     } finally {
       setLoading(false);
     }

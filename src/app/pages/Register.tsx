@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { maskPhone, PHONE_MAX_LENGTH } from '../../lib/format';
 import { FormEvent, InputHTMLAttributes, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -78,7 +79,7 @@ export function Register() {
       if (plansResult.error) throw plansResult.error;
       setPlans((plansResult.data || []) as Plan[]);
       setStates(statesResult);
-    }).catch((loadError) => setError(loadError.message || 'Não foi possível carregar os dados do cadastro.'));
+    }).catch((loadError) => setError(toUserMessage(loadError, 'Não foi possível carregar os dados do cadastro.')));
   }, []);
 
   useEffect(() => {
@@ -141,7 +142,7 @@ export function Register() {
       if (requestError) throw requestError;
       setAwaitingConfirmation(true);
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : 'Não foi possível enviar o link de confirmação.');
+      setError(toUserMessage(submitError, 'Não foi possível enviar o link de confirmação.'));
     } finally {
       setLoading(false);
     }

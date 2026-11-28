@@ -1,5 +1,5 @@
 import { supabase, type Profile } from '../lib/supabase';
-import { normalizeSupabaseError } from '../lib/errors';
+import { AppError, normalizeSupabaseError, toFunctionUserMessage } from '../lib/errors';
 import { scopeToTenant, type TenantContext } from './shared';
 
 export type CreateTeamMemberInput = {
@@ -22,6 +22,7 @@ export async function createTeamMember(input: CreateTeamMemberInput): Promise<vo
     body: { action: 'create_member', ...input },
   });
   if (error || data?.error) {
-    throw new Error(data?.error || error?.message || 'Não foi possível criar o acesso.');
+    const userMessage = await toFunctionUserMessage(error, 'Não foi possível criar o acesso.', data?.error);
+    throw new AppError('unknown', { userMessage, cause: error ?? data?.error });
   }
 }

@@ -1,3 +1,4 @@
+import { AppError, toUserMessage } from '../../lib/errors';
 import { useState, useEffect, useRef } from "react";
 import type { Vehicle } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
@@ -189,7 +190,7 @@ export function VehicleForm({ open = true, vehicle, onClose }: VehicleFormProps)
         setPhotos((current) => current.map((photo) => photo.id === id ? { ...photo, url, uploading: false, newUpload: true } : photo));
       } catch (uploadError) {
         if (!cancelledImageUploads.current.has(id)) {
-          const detail = uploadError instanceof Error ? uploadError.message : 'Falha ao enviar a foto.';
+          const detail = toUserMessage(uploadError, 'Falha ao enviar a foto.');
           toast.error(`${file.name}: ${detail}`);
           setPhotos((current) => current.filter((photo) => photo.id !== id));
         }
@@ -208,7 +209,7 @@ export function VehicleForm({ open = true, vehicle, onClose }: VehicleFormProps)
       URL.revokeObjectURL(photo.url);
     } else if (photo.newUpload) {
       void deleteVehicleImage(photo.url).catch((deleteError) => {
-        toast.error(deleteError instanceof Error ? deleteError.message : 'Não foi possível remover a foto do Storage.');
+        toast.error(toUserMessage(deleteError, 'Não foi possível remover a foto.'));
       });
     } else if (!photo.url.startsWith('data:')) {
       // Defer deletion of existing files until the database update succeeds.
@@ -224,7 +225,7 @@ export function VehicleForm({ open = true, vehicle, onClose }: VehicleFormProps)
     setPhotos((current) => current.filter((photo) => !photo.newUpload));
     onClose();
     void Promise.all(uploadsToDiscard.map((url) => deleteVehicleImage(url).catch((deleteError) => {
-      toast.error(deleteError instanceof Error ? deleteError.message : 'Não foi possível remover uma foto não salva.');
+      toast.error(toUserMessage(deleteError, 'Não foi possível remover uma foto não salva.'));
     })));
   };
 
@@ -232,7 +233,7 @@ export function VehicleForm({ open = true, vehicle, onClose }: VehicleFormProps)
     const removed = Array.from(imagesToDeleteAfterSave.current);
     imagesToDeleteAfterSave.current.clear();
     await Promise.all(removed.map((url) => deleteVehicleImage(url).catch((deleteError) => {
-      toast.error(deleteError instanceof Error ? deleteError.message : 'Não foi possível remover uma foto antiga do Storage.');
+      toast.error(toUserMessage(deleteError, 'Não foi possível remover uma foto antiga.'));
     })));
   };
 
@@ -288,12 +289,12 @@ export function VehicleForm({ open = true, vehicle, onClose }: VehicleFormProps)
       if (!vehicle && profile?.company_id) {
         const ctx = tenantContextFromProfile(user?.id, profile);
         const [plan, vehicleCount] = await Promise.all([getCompanyPlan(ctx), countCompanyVehicles(ctx)]);
-        if (plan && vehicleCount >= plan.max_vehicles) throw new Error(`Limite de ${plan.max_vehicles} veículos do plano ${plan.name} atingido.`);
+        if (plan && vehicleCount >= plan.max_vehicles) throw new AppError('validation', { userMessage: `Limite de ${plan.max_vehicles} veículos do plano ${plan.name} atingido.` });
       }
 
       const purchasePrice = parseBRLInput(formData.purchase_price);
       const salePrice = parseBRLInput(formData.sale_price);
-      if (!Number.isFinite(purchasePrice) || !Number.isFinite(salePrice) || purchasePrice < 0 || salePrice < 0) throw new Error('Informe valores válidos para compra e venda.');
+      if (!Number.isFinite(purchasePrice) || !Number.isFinite(salePrice) || purchasePrice < 0 || salePrice < 0) throw new AppError('validation', { userMessage: 'Informe valores válidos para compra e venda.' });
       const vehicleData = {
         brand: formData.brand,
         model: formData.model,
@@ -323,7 +324,7 @@ export function VehicleForm({ open = true, vehicle, onClose }: VehicleFormProps)
       setPhotos((current) => current.map((photo) => ({ ...photo, newUpload: false })));
       onClose();
     } catch (err: any) {
-      setError(err.message || "Erro ao salvar veículo");
+      setError(toUserMessage(err, "Erro ao salvar veículo"));
     } finally {
       setLoading(false);
     }

@@ -35,7 +35,7 @@ export function ForgotPassword() {
     setLoading(false);
     if (resetError) {
       setError(/redirect.*not allowed|not allowed.*redirect/i.test(resetError.message)
-        ? 'O endereço de recuperação ainda não está liberado no Supabase. Adicione este endereço às URLs de redirecionamento permitidas: ' + redirectTo
+        ? 'A recuperação de senha está indisponível. Fale com o suporte da LuxCar.'
         : rateLimitMessage(resetError)
           ?? 'Não foi possível enviar o email de recuperação. Confira o endereço e tente novamente.');
       return;

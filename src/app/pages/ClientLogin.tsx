@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { supabase } from '../../lib/supabase';
@@ -25,7 +26,7 @@ export function ClientLogin() {
 
       navigate('/estoque', { replace: true });
     } catch (err: any) {
-      setError(err.message || 'Erro ao fazer login. Verifique suas credenciais.');
+      setError(toUserMessage(err, 'Erro ao fazer login. Verifique suas credenciais.'));
     } finally {
       setLoading(false);
     }

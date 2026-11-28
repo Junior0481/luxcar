@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../lib/errors';
 ﻿import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
@@ -25,7 +26,7 @@ export function Login() {
       await signIn(email, password);
       navigate('/dashboard');
     } catch (err: any) {
-      setError(err.message || 'Não foi possível entrar. Verifique suas credenciais.');
+      setError(toUserMessage(err, 'Não foi possível entrar. Verifique suas credenciais.'));
     } finally {
       setLoading(false);
     }

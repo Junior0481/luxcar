@@ -1,3 +1,4 @@
+import { toUserMessage } from '../lib/errors';
 import { useState } from 'react';
 
 const FIPE_API_URL = import.meta.env.VITE_FIPE_API_URL || 'https://parallelum.com.br/fipe/api/v1';
@@ -42,7 +43,7 @@ export function useFipe() {
       const data = await response.json();
       return data;
     } catch (err: any) {
-      setError(err.message);
+      setError(toUserMessage(err, 'Não foi possível consultar as marcas na tabela FIPE. Tente novamente.'));
       return [];
     } finally {
       setLoading(false);
@@ -61,7 +62,7 @@ export function useFipe() {
       const data = await response.json();
       return data.modelos || [];
     } catch (err: any) {
-      setError(err.message);
+      setError(toUserMessage(err, 'Não foi possível consultar os modelos na tabela FIPE. Tente novamente.'));
       return [];
     } finally {
       setLoading(false);
@@ -83,7 +84,7 @@ export function useFipe() {
       const data = await response.json();
       return data;
     } catch (err: any) {
-      setError(err.message);
+      setError(toUserMessage(err, 'Não foi possível consultar os anos na tabela FIPE. Tente novamente.'));
       return [];
     } finally {
       setLoading(false);
@@ -106,7 +107,7 @@ export function useFipe() {
       const data = await response.json();
       return data;
     } catch (err: any) {
-      setError(err.message);
+      setError(toUserMessage(err, 'Não foi possível consultar o valor do veículo na tabela FIPE. Tente novamente.'));
       return null;
     } finally {
       setLoading(false);

@@ -1,3 +1,4 @@
+import { toFunctionUserMessage, toUserMessage } from '../../lib/errors';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Building2, CheckCircle, Copy, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -42,7 +43,7 @@ export function Platform() {
   async function load() {
     setLoading(true); setError(null);
     const { data, error: invokeError } = await supabase.functions.invoke('admin-provision', { body: { action: 'platform_overview' } });
-    if (invokeError || data?.error) setError(data?.error || invokeError?.message || 'Erro ao carregar a plataforma.');
+    if (invokeError || data?.error) setError(await toFunctionUserMessage(invokeError, 'Não foi possível carregar a plataforma. Tente novamente.', data?.error));
     else { setCompanies(data.companies || []); setRequests(data.requests || []); setAudit(data.audit || []); }
     setLoading(false);
   }
@@ -51,7 +52,7 @@ export function Platform() {
     setSaving(action); setMessage(''); setError(null);
     const { data, error: invokeError } = await supabase.functions.invoke('admin-provision', { body: { action, ...args } });
     setSaving('');
-    if (invokeError || data?.error) { setError(data?.error || invokeError?.message || 'Não foi possível concluir a ação.'); return null; }
+    if (invokeError || data?.error) { setError(await toFunctionUserMessage(invokeError, 'Não foi possível concluir a ação. Confira os dados e tente novamente.', data?.error)); return null; }
     return data;
   }
   async function provision(event: FormEvent, request: Request) {
@@ -73,7 +74,7 @@ export function Platform() {
       setCharge({ ...created, companyId: selected.id });
       setMessage(created.reused ? 'Já existia uma cobrança pendente: o mesmo link foi reaproveitado.' : 'Cobrança gerada. Envie o link ao lojista.');
     } catch (chargeError) {
-      setError(chargeError instanceof Error ? chargeError.message : 'Não foi possível gerar a cobrança.');
+      setError(toUserMessage(chargeError, 'Não foi possível gerar a cobrança.'));
     } finally {
       setSaving('');
     }
