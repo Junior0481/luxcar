@@ -41,6 +41,21 @@ const brl = (v: number) =>
 
 const ANY = 'all';
 
+const catalogDefaults = {
+  q: '',
+  brand: ANY,
+  company: ANY,
+  minYear: ANY,
+  maxYear: ANY,
+  minPrice: '',
+  maxPrice: '',
+  fuel: ANY,
+  transmission: ANY,
+  sort: 'newest',
+};
+
+type CatalogParam = keyof typeof catalogDefaults;
+
 const normalizeSearch = (value: string) =>
   value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ');
 
@@ -52,26 +67,30 @@ export function PublicHome() {
   const [error, setError] = useState<string | null>(null);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const searchTerm = searchParams.get('q') ?? '';
+  const catalogValue = (key: CatalogParam) => searchParams.get(key) || catalogDefaults[key];
+  const searchTerm = catalogValue('q');
+  const selectedBrand = catalogValue('brand');
+  const selectedCompany = catalogValue('company');
+  const minYear = catalogValue('minYear');
+  const maxYear = catalogValue('maxYear');
+  const minPrice = catalogValue('minPrice');
+  const maxPrice = catalogValue('maxPrice');
+  const fuelType = catalogValue('fuel');
+  const transmission = catalogValue('transmission');
+  const sortOrder = catalogValue('sort');
+  const [showFilters, setShowFilters] = useState(false);
 
-  const setSearchTerm = (value: string) => {
+  const updateCatalog = (changes: Partial<typeof catalogDefaults>) => {
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
-      if (value) next.set('q', value);
-      else next.delete('q');
+      for (const key of Object.keys(changes) as CatalogParam[]) {
+        const value = changes[key];
+        if (!value || value === catalogDefaults[key]) next.delete(key);
+        else next.set(key, value);
+      }
       return next;
     }, { replace: true, preventScrollReset: true });
   };
-  const [selectedBrand, setSelectedBrand] = useState(ANY);
-  const [selectedCompany, setSelectedCompany] = useState(ANY);
-  const [minYear, setMinYear] = useState(ANY);
-  const [maxYear, setMaxYear] = useState(ANY);
-  const [minPrice, setMinPrice] = useState('');
-  const [maxPrice, setMaxPrice] = useState('');
-  const [fuelType, setFuelType] = useState(ANY);
-  const [transmission, setTransmission] = useState(ANY);
-  const [showFilters, setShowFilters] = useState(false);
-  const [sortOrder, setSortOrder] = useState('newest');
 
   useEffect(() => {
     loadVehicles();
@@ -146,18 +165,7 @@ export function PublicHome() {
     setFilteredVehicles(sorted);
   };
 
-  const clearFilters = () => {
-    setSearchTerm('');
-    setSelectedBrand(ANY);
-    setSelectedCompany(ANY);
-    setMinYear(ANY);
-    setMaxYear(ANY);
-    setMinPrice('');
-    setMaxPrice('');
-    setFuelType(ANY);
-    setTransmission(ANY);
-    setSortOrder('newest');
-  };
+  const clearFilters = () => updateCatalog(catalogDefaults);
 
   const currentYear = new Date().getFullYear();
   const years = Array.from({ length: 30 }, (_, i) => currentYear - i);
@@ -173,7 +181,7 @@ export function PublicHome() {
     <div className="space-y-5">
       <div className="space-y-2">
         <Label htmlFor={`${prefix}-brand`}>Marca</Label>
-        <Select value={selectedBrand} onValueChange={setSelectedBrand}>
+        <Select value={selectedBrand} onValueChange={(value) => updateCatalog({ brand: value })}>
           <SelectTrigger id={`${prefix}-brand`}><SelectValue placeholder="Todas as marcas" /></SelectTrigger>
           <SelectContent>
             <SelectItem value={ANY}>Todas as marcas</SelectItem>
@@ -183,7 +191,7 @@ export function PublicHome() {
       </div>
       {companies.length > 0 && <div className="space-y-2">
         <Label htmlFor={`${prefix}-company`}>Loja</Label>
-        <Select value={selectedCompany} onValueChange={setSelectedCompany}>
+        <Select value={selectedCompany} onValueChange={(value) => updateCatalog({ company: value })}>
           <SelectTrigger id={`${prefix}-company`}><SelectValue placeholder="Todas as lojas" /></SelectTrigger>
           <SelectContent><SelectItem value={ANY}>Todas as lojas</SelectItem>{companies.map(([slug, name]) => <SelectItem key={slug} value={slug}>{name}</SelectItem>)}</SelectContent>
         </Select>
@@ -191,22 +199,22 @@ export function PublicHome() {
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Preço</legend>
         <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1"><Label htmlFor={`${prefix}-min-price`} className="text-xs text-muted-foreground">Mínimo</Label><Input id={`${prefix}-min-price`} type="number" min="0" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} placeholder="R$ 0" /></div>
-          <div className="space-y-1"><Label htmlFor={`${prefix}-max-price`} className="text-xs text-muted-foreground">Máximo</Label><Input id={`${prefix}-max-price`} type="number" min="0" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} placeholder="Sem limite" /></div>
+          <div className="space-y-1"><Label htmlFor={`${prefix}-min-price`} className="text-xs text-muted-foreground">Mínimo</Label><Input id={`${prefix}-min-price`} type="number" min="0" value={minPrice} onChange={(event) => updateCatalog({ minPrice: event.target.value })} placeholder="R$ 0" /></div>
+          <div className="space-y-1"><Label htmlFor={`${prefix}-max-price`} className="text-xs text-muted-foreground">Máximo</Label><Input id={`${prefix}-max-price`} type="number" min="0" value={maxPrice} onChange={(event) => updateCatalog({ maxPrice: event.target.value })} placeholder="Sem limite" /></div>
         </div>
         <div className="flex flex-wrap gap-2 pt-1">
-          {[{ label: 'Até R$ 80 mil', min: '', max: '80000' }, { label: 'R$ 80–150 mil', min: '80000', max: '150000' }, { label: 'Acima de R$ 150 mil', min: '150000', max: '' }].map((range) => <Button key={range.label} type="button" variant="outline" size="sm" className="h-8 px-2 text-xs" onClick={() => { setMinPrice(range.min); setMaxPrice(range.max); }}>{range.label}</Button>)}
+          {[{ label: 'Até R$ 80 mil', min: '', max: '80000' }, { label: 'R$ 80–150 mil', min: '80000', max: '150000' }, { label: 'Acima de R$ 150 mil', min: '150000', max: '' }].map((range) => <Button key={range.label} type="button" variant="outline" size="sm" className="h-8 px-2 text-xs" onClick={() => updateCatalog({ minPrice: range.min, maxPrice: range.max })}>{range.label}</Button>)}
         </div>
       </fieldset>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Ano</legend>
         <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1"><Label htmlFor={`${prefix}-min-year`} className="text-xs text-muted-foreground">De</Label><Select value={minYear} onValueChange={setMinYear}><SelectTrigger id={`${prefix}-min-year`} aria-label="Ano mínimo"><SelectValue placeholder="De" /></SelectTrigger><SelectContent><SelectItem value={ANY}>Todos</SelectItem>{years.map((year) => <SelectItem key={year} value={String(year)}>{year}</SelectItem>)}</SelectContent></Select></div>
-          <div className="space-y-1"><Label htmlFor={`${prefix}-max-year`} className="text-xs text-muted-foreground">Até</Label><Select value={maxYear} onValueChange={setMaxYear}><SelectTrigger id={`${prefix}-max-year`} aria-label="Ano máximo"><SelectValue placeholder="Até" /></SelectTrigger><SelectContent><SelectItem value={ANY}>Todos</SelectItem>{years.map((year) => <SelectItem key={year} value={String(year)}>{year}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-1"><Label htmlFor={`${prefix}-min-year`} className="text-xs text-muted-foreground">De</Label><Select value={minYear} onValueChange={(value) => updateCatalog({ minYear: value })}><SelectTrigger id={`${prefix}-min-year`} aria-label="Ano mínimo"><SelectValue placeholder="De" /></SelectTrigger><SelectContent><SelectItem value={ANY}>Todos</SelectItem>{years.map((year) => <SelectItem key={year} value={String(year)}>{year}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-1"><Label htmlFor={`${prefix}-max-year`} className="text-xs text-muted-foreground">Até</Label><Select value={maxYear} onValueChange={(value) => updateCatalog({ maxYear: value })}><SelectTrigger id={`${prefix}-max-year`} aria-label="Ano máximo"><SelectValue placeholder="Até" /></SelectTrigger><SelectContent><SelectItem value={ANY}>Todos</SelectItem>{years.map((year) => <SelectItem key={year} value={String(year)}>{year}</SelectItem>)}</SelectContent></Select></div>
         </div>
       </fieldset>
-      <div className="space-y-2"><Label htmlFor={`${prefix}-transmission`}>Câmbio</Label><Select value={transmission} onValueChange={setTransmission}><SelectTrigger id={`${prefix}-transmission`}><SelectValue placeholder="Todos" /></SelectTrigger><SelectContent><SelectItem value={ANY}>Todos</SelectItem><SelectItem value="automatica">Automático</SelectItem><SelectItem value="manual">Manual</SelectItem><SelectItem value="automatizada">Automatizado</SelectItem><SelectItem value="cvt">CVT</SelectItem></SelectContent></Select></div>
-      <div className="space-y-2"><Label htmlFor={`${prefix}-fuel`}>Combustível</Label><Select value={fuelType} onValueChange={setFuelType}><SelectTrigger id={`${prefix}-fuel`}><SelectValue placeholder="Todos" /></SelectTrigger><SelectContent><SelectItem value={ANY}>Todos</SelectItem><SelectItem value="gasolina">Gasolina</SelectItem><SelectItem value="etanol">Etanol</SelectItem><SelectItem value="flex">Flex</SelectItem><SelectItem value="diesel">Diesel</SelectItem><SelectItem value="eletrico">Elétrico</SelectItem><SelectItem value="hibrido">Híbrido</SelectItem></SelectContent></Select></div>
+      <div className="space-y-2"><Label htmlFor={`${prefix}-transmission`}>Câmbio</Label><Select value={transmission} onValueChange={(value) => updateCatalog({ transmission: value })}><SelectTrigger id={`${prefix}-transmission`}><SelectValue placeholder="Todos" /></SelectTrigger><SelectContent><SelectItem value={ANY}>Todos</SelectItem><SelectItem value="automatica">Automático</SelectItem><SelectItem value="manual">Manual</SelectItem><SelectItem value="automatizada">Automatizado</SelectItem><SelectItem value="cvt">CVT</SelectItem></SelectContent></Select></div>
+      <div className="space-y-2"><Label htmlFor={`${prefix}-fuel`}>Combustível</Label><Select value={fuelType} onValueChange={(value) => updateCatalog({ fuel: value })}><SelectTrigger id={`${prefix}-fuel`}><SelectValue placeholder="Todos" /></SelectTrigger><SelectContent><SelectItem value={ANY}>Todos</SelectItem><SelectItem value="gasolina">Gasolina</SelectItem><SelectItem value="etanol">Etanol</SelectItem><SelectItem value="flex">Flex</SelectItem><SelectItem value="diesel">Diesel</SelectItem><SelectItem value="eletrico">Elétrico</SelectItem><SelectItem value="hibrido">Híbrido</SelectItem></SelectContent></Select></div>
       <Button type="button" variant="outline" className="w-full" onClick={clearFilters}>Limpar filtros</Button>
     </div>
   );
@@ -268,7 +276,7 @@ export function PublicHome() {
                   aria-label="Buscar veículos por marca ou modelo"
                   placeholder="Busque por marca ou modelo"
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => updateCatalog({ q: e.target.value })}
                   className="pl-10"
                 />
               </div>
@@ -299,7 +307,7 @@ export function PublicHome() {
               <p role="status" aria-live="polite" className="text-sm text-muted-foreground"><span className="font-semibold tabular-nums text-foreground">{pluralize(filteredVehicles.length, 'veículo encontrado', 'veículos encontrados')}</span></p>
               <div className="flex items-center gap-2">
                 <Label htmlFor="vehicle-sort" className="whitespace-nowrap text-sm text-muted-foreground">Ordenar</Label>
-                <Select value={sortOrder} onValueChange={setSortOrder}>
+                <Select value={sortOrder} onValueChange={(value) => updateCatalog({ sort: value })}>
                   <SelectTrigger id="vehicle-sort" className="w-[190px]"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="newest">Mais recentes</SelectItem>
