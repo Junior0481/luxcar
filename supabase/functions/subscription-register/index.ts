@@ -101,6 +101,7 @@ Deno.serve(async (request) => {
         .eq('id', pendingRequest.id).eq('status', 'pending_payment')
       : await service.from('subscription_requests').insert(row);
     if (insertError) {
+      if (insertError.code === 'PT409') return json({ error: insertError.message }, 409);
       if (insertError.code === '23505') {
         const { data: existingRequest } = await service.from('subscription_requests')
           .select('plan,quoted_amount').eq('slug', values.slug).eq('owner_email', values.owner_email)

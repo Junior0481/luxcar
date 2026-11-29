@@ -139,6 +139,7 @@ Deno.serve(async (request) => {
         subscription_request_id: target.requestId, company_id: target.companyId,
         plan: plan.id, billing_cycle: target.cycle, amount, checkout_url: checkout.url, created_by: profile.id
       });
+      if (insertError?.code === 'PT409') return json({ error: insertError.message }, 409);
       if (insertError) return json({ error: `Cobrança criada, mas não foi registrada: ${insertError.message}` }, 500);
 
       return json({ url: checkout.url, amount, plan: plan.name, cycle: target.cycle, reused: false }, 201);
