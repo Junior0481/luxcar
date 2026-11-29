@@ -1,10 +1,11 @@
 BEGIN;
 
+-- A chave estrangeira impede excluir um veículo que ainda possui negociações.
 ALTER TABLE public.negotiations
   DROP CONSTRAINT IF EXISTS negotiations_vehicle_company_fkey,
   ADD CONSTRAINT negotiations_vehicle_company_fkey
     FOREIGN KEY (vehicle_id, company_id)
-    REFERENCES public.vehicles(id, company_id) ON DELETE NO ACTION;
+    REFERENCES public.vehicles(id, company_id);
 
 CREATE OR REPLACE FUNCTION public.guard_payment_confirmation_balance()
 RETURNS trigger
