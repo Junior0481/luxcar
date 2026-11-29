@@ -48,7 +48,7 @@ Deno.serve(async (request) => {
   }
 
   const service = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
-    auth: { autoRefreshToken: false, persistSession: false }
+    auth: { autoRefreshToken: false, persistSession: false, flowType: 'implicit' }
   });
   const paidAmount = checkout.paidAmount / 100;
   const { data, error } = await service.rpc('apply_paid_charge', { p_provider_charge_id: checkout.id, p_paid_amount: paidAmount });
@@ -58,5 +58,37 @@ Deno.serve(async (request) => {
     return json({ error: 'Processing failed' }, 500);
   }
   if (data?.status === 'unknown_charge') console.warn('Webhook for unknown charge:', checkout.id);
+
+  if ((data?.status === 'applied' && data.kind === 'signup') || data?.status === 'already_processed') {
+    const { data: claim, error: claimError } = await service.rpc('claim_signup_welcome_email', {
+      p_provider_charge_id: checkout.id,
+    });
+    if (claimError || claim?.status === 'busy') {
+      if (claimError) console.error('Welcome email claim failed:', checkout.id, claimError.code);
+      return json({ error: 'Welcome email pending' }, 503);
+    }
+
+    if (claim?.status === 'claimed') {
+      const siteUrl = (Deno.env.get('SITE_URL') || 'https://luxcar-six.vercel.app').replace(/\/$/, '');
+      const { error: sendError } = await service.auth.resetPasswordForEmail(claim.email, {
+        redirectTo: `${siteUrl}/auth/update-password`,
+      });
+      const now = new Date().toISOString();
+      const { data: updated, error: recordError } = await service.from('payment_charges')
+        .update(sendError
+          ? { welcome_email_due_at: now }
+          : { welcome_email_due_at: null, welcome_email_sent_at: now })
+        .eq('provider_charge_id', checkout.id)
+        .eq('welcome_email_due_at', claim.lease_until)
+        .select('id')
+        .maybeSingle();
+
+      if (sendError || recordError || !updated) {
+        console.error('Welcome email pending:', checkout.id, sendError?.code ?? recordError?.code);
+        return json({ error: 'Welcome email pending' }, 503);
+      }
+    }
+  }
+
   return json({ received: true, result: data?.status });
 });

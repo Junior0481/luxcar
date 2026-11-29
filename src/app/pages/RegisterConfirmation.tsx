@@ -55,7 +55,7 @@ export function RegisterConfirmation() {
     setStatus('success');
     if (charge?.url) {
       setCheckoutUrl(charge.url);
-      setMessage(`Email confirmado. Pague ${Number(charge.amount).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} para liberar sua loja. Assim que o pagamento for confirmado, o acesso de administrador é criado automaticamente para este email; entre pelo login com "Esqueci minha senha" para definir a senha.`);
+      setMessage(`Email confirmado. Pague ${Number(charge.amount).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} para liberar sua loja. Após a confirmação do pagamento, você receberá neste e-mail um link para definir sua senha e acessar a loja como administrador.`);
     } else {
       setMessage('Email confirmado. A equipe LuxCar vai conferir a solicitação e confirmar o pagamento pelo painel. Depois, o acesso de administrador será preparado.');
     }

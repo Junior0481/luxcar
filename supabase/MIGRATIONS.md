@@ -45,3 +45,10 @@ Após aplicar a migration 19, publique a Edge Function `admin-provision` atualiz
 - `create-charge`: gera o checkout do cadastro (`kind: 'signup'`, usuário com email confirmado) ou da renovação (administrador da loja, ou plataforma com `companyId`). Secrets: `ABACATEPAY_API_KEY` (chave dev para sandbox), `SITE_URL`, opcional `ABACATEPAY_METHODS` (`PIX` ou `PIX,CARD`).
 - `abacatepay-webhook`: publicar com `supabase functions deploy abacatepay-webhook --no-verify-jwt`. Secrets: `ABACATEPAY_WEBHOOK_SECRET` (o mesmo definido ao criar o webhook no painel AbacatePay) e `ABACATEPAY_PUBLIC_KEY` (chave HMAC pública e global, publicada em docs.abacatepay.com/pages/webhooks/security; não é a chave da conta). No painel AbacatePay, cadastre o endpoint `https://<projeto>.supabase.co/functions/v1/abacatepay-webhook`, o mesmo secret e o evento `checkout.completed`; a AbacatePay acrescenta `?webhookSecret=` sozinha em cada entrega.
 - As chaves ficam só nos secrets das Edge Functions, nunca em variáveis `VITE_*`.
+
+### E-mail de primeiro acesso após o Pix
+
+1. Aplique `20261128000400_signup_welcome_email.sql` antes de publicar a versão nova de `abacatepay-webhook`.
+2. Em **Authentication → URL Configuration**, confira o **Site URL** da LuxCar e a URL permitida `<SITE_URL>/auth/update-password`. A Edge Function usa o mesmo `SITE_URL` de `create-charge`.
+3. Em **Authentication → Email Templates → Reset password**, use o assunto **Defina sua senha LuxCar** e cole `supabase/templates/recovery.html`. O modelo também atende à recuperação pedida pelo cliente. Use o SMTP já configurado para o projeto.
+4. Publique a Edge Function e a aplicação. Valide um cadastro novo em sandbox. A entrega já confirmada fica registrada em `payment_charges.welcome_email_sent_at`. Se o envio falhar, a AbacatePay pode repetir o webhook sem reaplicar o pagamento. Cobranças anteriores e renovações não disparam boas-vindas.
