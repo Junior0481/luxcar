@@ -38,6 +38,7 @@ const businessMessages = new Set([
   'Há pagamento confirmado nesta negociação. Estorne-o antes de marcá-la como perdida.',
   'O valor proposto fica fixo depois do primeiro pagamento confirmado.',
   'Negociação finalizada ou perdida não recebe novos pagamentos.',
+  'O pagamento ultrapassa o saldo atual. Cancele este registro e cadastre o valor correto.',
   'A troca não muda depois da venda fechada.',
   'Relatórios não estão disponíveis no plano atual.',
   'Selecione um veículo disponível desta loja.',
