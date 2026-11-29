@@ -42,7 +42,7 @@ export function Login() {
         {paymentReturned && (
           <div role="status" className="mb-4 space-y-2 rounded-2xl border border-primary/20 bg-accent p-4">
             <p className="flex items-center gap-2 font-medium text-accent-foreground"><CheckCircle className="size-5 shrink-0 text-primary-text" />Pagamento recebido.</p>
-            <p className="text-sm text-muted-foreground">Sua loja é liberada assim que a AbacatePay confirmar, normalmente em segundos. No primeiro acesso, crie sua senha em <Link to="/auth/forgot-password" className="font-medium text-primary-text hover:underline">Esqueceu sua senha?</Link> usando o email do cadastro.</p>
+            <p className="text-sm text-muted-foreground">Quando a AbacatePay confirmar, sua loja será liberada e você receberá um e-mail para definir sua senha. Se precisar de outro link, use <Link to="/auth/forgot-password" className="font-medium text-primary-text hover:underline">Esqueceu sua senha?</Link> com o e-mail do cadastro.</p>
           </div>
         )}
         {error && (
