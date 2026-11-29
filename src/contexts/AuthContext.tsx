@@ -74,14 +74,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signIn = async (email: string, password: string) => {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
     setLoading(true);
     profileRef.current = null;
     setProfile(null);
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      setLoading(false);
-      throw error;
-    }
     setUser(data.user);
     const loadedProfile = await loadProfile(data.user.id);
     if (loadedProfile?.role === 'administrador' && loadedProfile.company_id) {
