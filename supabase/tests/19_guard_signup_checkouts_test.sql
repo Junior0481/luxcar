@@ -1,6 +1,6 @@
 begin;
 \ir _fixtures.psql
-select plan(11);
+select plan(15);
 
 set local role service_role;
 select ok(public.claim_checkout_generation('request:fixture', 'e0000000-0000-0000-0000-000000000001'),
@@ -26,12 +26,34 @@ insert into public.payment_charges (provider_charge_id, kind, subscription_reque
 values ('slug_occupied_checkout', 'signup', 'e0000000-0000-0000-0000-000000000004', 'silver', 'monthly', 400, 'https://pay.test/occupied');
 
 set local role service_role;
+select throws_ok($$update public.subscription_requests set plan = 'gold', billing_cycle = 'annual', quoted_amount = 900
+  where id = 'e0000000-0000-0000-0000-000000000004'$$, 'PT409', null,
+  'checkout pendente preserva as condições da solicitação');
+select throws_ok($$insert into public.payment_charges
+  (provider_charge_id, kind, subscription_request_id, plan, billing_cycle, amount, checkout_url)
+  values ('stale_checkout', 'signup', 'e0000000-0000-0000-0000-000000000004', 'gold', 'annual', 900, 'https://pay.test/stale')$$,
+  'PT409', null, 'checkout com condições desatualizadas não é registrado');
+:as_postgres
+
+-- Simula uma solicitação que já divergia antes da migração.
+set local session_replication_role = replica;
+update public.subscription_requests set plan = 'gold', billing_cycle = 'annual', quoted_amount = 900
+where id = 'e0000000-0000-0000-0000-000000000004';
+set local session_replication_role = origin;
+
+set local role service_role;
 select throws_ok($$select public.apply_paid_checkout('slug_occupied_checkout', 399)$$, '23514', null,
   'pagamento insuficiente não provisiona endereço alternativo');
 select is((select slug from public.subscription_requests where id = 'e0000000-0000-0000-0000-000000000004'),
   'loja-a-test', 'pagamento insuficiente não muda o endereço solicitado');
 select is(public.apply_paid_checkout('slug_occupied_checkout', 400)->>'status', 'applied',
   'Pix pago provisiona mesmo se o endereço ficar ocupado depois do checkout');
+select is((select plan || ':' || billing_cycle || ':' || quoted_amount::text from public.subscription_requests
+  where id = 'e0000000-0000-0000-0000-000000000004'), 'silver:monthly:400.00',
+  'provisionamento reconcilia uma solicitação antiga com a cobrança paga');
+select is((select plan || ':' || billing_cycle from public.companies
+  where owner_user_id = 'e0000000-0000-0000-0000-000000000003'), 'silver:monthly',
+  'loja é provisionada nas condições efetivamente pagas');
 select matches((select slug from public.companies where owner_user_id = 'e0000000-0000-0000-0000-000000000003'),
   '^loja-a-test-[0-9a-f-]+$', 'nova loja recebe endereço alternativo');
 select is((select slug from public.companies where id = 'a0000000-0000-0000-0000-000000000001'),
