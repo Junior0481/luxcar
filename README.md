@@ -21,6 +21,7 @@ O produto foi pensado para a operação diária de uma concessionária: o client
 - [Instalação e execução](#instalação-e-execução)
 - [Scripts disponíveis](#scripts-disponíveis)
 - [Principais rotas](#principais-rotas)
+- [Cadastro e assinatura](#cadastro-e-assinatura)
 - [Fluxo de desenvolvimento](#fluxo-de-desenvolvimento)
 - [Arquitetura white label](#arquitetura-white-label)
 - [Processo de deploy](#processo-de-deploy)
@@ -56,18 +57,21 @@ O projeto demonstra, na prática, conceitos de desenvolvimento de aplicações w
 - Visualização dos detalhes de cada veículo.
 - Cadastro e autenticação de clientes.
 - Registro de interesse por meio de leads.
+- Solicitação de assinatura e confirmação de e-mail para novas lojas.
 
 ### Ambiente administrativo
 
 - Autenticação de usuários internos.
 - Dashboard com indicadores operacionais e comerciais.
-- Cadastro, edição, consulta e exclusão de veículos.
+- Cadastro, edição e consulta de veículos. A exclusão preserva o histórico ao bloquear veículos vinculados a negociações.
 - Controle de status do estoque.
 - Registro de custos e manutenções.
 - Acompanhamento das etapas de uma negociação.
+- Conversão de leads em negociações com preservação do vendedor responsável quando atribuído.
 - Histórico de interações com clientes.
 - Registro de veículos recebidos como parte do pagamento.
-- Relatórios de vendas e desempenho.
+- Confirmação de pagamentos pelo administrador, fechamento automático da venda e reversão por estorno quando o valor pago deixa de cobrir o saldo.
+- Relatórios de vendas e desempenho nos planos Gold e Platinum.
 - Consulta de valores de referência por meio da API FIPE.
 
 ## Tecnologias utilizadas
@@ -80,7 +84,10 @@ O projeto demonstra, na prática, conceitos de desenvolvimento de aplicações w
 | React Router | Definição e controle das rotas da aplicação |
 | Tailwind CSS | Estilização e responsividade |
 | Radix UI e Material UI | Componentes acessíveis e elementos de interface |
-| Supabase | Autenticação, banco de dados PostgreSQL e armazenamento |
+| Supabase | Autenticação, PostgreSQL, Storage, funções RPC e Edge Functions |
+| AbacatePay | Checkout e confirmação de pagamentos de assinatura por webhook |
+| ViaCEP | Validação do endereço no cadastro da loja |
+| Vitest, pgTAP e Playwright | Testes da aplicação, do banco e dos fluxos de navegação |
 | Recharts | Visualização de indicadores e relatórios |
 | API FIPE | Consulta de valores de referência de veículos |
 
@@ -108,12 +115,6 @@ No frontend, as páginas e os componentes são responsáveis pela apresentação
 
 O LuxCar é uma SPA em React com Vite que se conecta diretamente ao Supabase. A aplicação não mantém um servidor de API próprio: autenticação, PostgreSQL, funções RPC, Edge Functions e Storage são fornecidos pelo Supabase. Cada concessionária funciona como um tenant identificado por `company_id`.
 
-### Diagramas
-
-![Diagrama da arquitetura do LuxCar](docs/architecture/luxcar-arquitetura.svg)
-
-![Diagrama do fluxo de venda do LuxCar](docs/architecture/luxcar-fluxo-de-venda.svg)
-
 ### Usuários, aplicação e serviços
 
 ```mermaid
@@ -135,12 +136,13 @@ flowchart LR
         sbauth[Auth]
         db[(Postgres e views públicas)]
         rpc[RPC: finalize_sale e set_payment_status]
-        edge[Edge Functions: public-lead e admin-provision]
-        storage[Storage: company-branding]
+        edge[Edge Functions: leads, cadastro, provisionamento, checkout e webhook]
+        storage[Storage: vehicles e company-branding]
     end
 
     fipe[API FIPE]
     wa[WhatsApp]
+    pay[AbacatePay]
 
     buyer --> public
     staff --> auth --> panel
@@ -154,6 +156,10 @@ flowchart LR
     panel --> storage
     panel -. consulta .-> fipe
     plat -->|provisionamento| edge
+    auth -->|cadastro de loja| edge
+    panel -->|renovação| edge
+    edge -->|cria checkout| pay
+    pay -->|confirma pagamento| edge
     edge --> db
     rpc --> db
 ```
@@ -193,7 +199,7 @@ erDiagram
     negotiations ||--o| sales : venda_finalizada
 ```
 
-`public_vehicles` e `public_company_branding` são as fontes de leitura do site público. `subscription_requests` registra solicitações de assinatura enviadas pelo formulário público.
+`public_vehicles` e `public_company_branding` são as fontes de leitura do site público. `subscription_requests` registra solicitações de assinatura, `payment_charges` armazena os checkouts e `subscription_payments` mantém o histórico financeiro da assinatura. Os recebimentos da venda de veículos ficam em `payments`.
 
 ### Jornada de venda
 
@@ -213,9 +219,15 @@ sequenceDiagram
     S->>DB: Converte o lead em negociação
     S->>DB: Registra interações, troca e proposta
     S->>DB: Registra recebimento
-    A->>DB: Autoriza ou marca pagamento como pago
-    A->>DB: Finaliza a venda
-    DB-->>A: Registra a venda em sales
+    A->>DB: Marca o pagamento como pago
+    DB->>DB: Recalcula o saldo considerando as trocas aprovadas
+    alt O valor ultrapassa o saldo
+        DB-->>A: Mantém o status e informa como corrigir o valor
+    else O total pago cobre o saldo
+        DB-->>A: Registra a venda e encerra negociações concorrentes
+    else Ainda há saldo
+        DB-->>A: Confirma o pagamento parcial
+    end
 ```
 
 ## Estrutura do repositório
@@ -228,22 +240,27 @@ luxcar/
 │   │   ├── pages/          # Páginas públicas e administrativas
 │   │   └── routes.tsx      # Configuração das rotas
 │   ├── contexts/           # Estado global de autenticação
+│   ├── domain/             # Regras de domínio da aplicação
 │   ├── hooks/              # Hooks reutilizáveis
 │   ├── lib/                # Cliente Supabase e utilitários
 │   ├── services/           # Regras de acesso e manipulação de dados
 │   └── styles/             # Estilos globais e tema
-├── DOCUMENTACAO_ACADEMICA.md # Especificação acadêmica do sistema
-├── MODELO_FISICO_COMPLETO.sql # Modelo físico consolidado do banco
-├── SETUP_GUIDE.md            # Guia complementar de configuração
-└── supabase-*.sql            # Schema, migrações e ajustes do Supabase
+├── supabase/
+│   ├── functions/          # Edge Functions
+│   ├── migrations/         # Migrações SQL numeradas
+│   ├── reference/          # Modelo físico de referência
+│   ├── templates/          # Modelos de e-mail do Supabase Auth
+│   └── tests/              # Testes pgTAP e fixtures
+├── tests/e2e/               # Testes de navegação com Playwright
+└── DOCUMENTACAO_ACADEMICA.md # Especificação acadêmica do sistema
 ```
 
 ## Pré-requisitos
 
-- Node.js 18 ou superior.
-- pnpm instalado.
+- Node.js 20 e pnpm 10, versões usadas na CI.
 - Projeto criado no Supabase.
 - URL e chave anônima do projeto Supabase.
+- Docker para executar a suíte local do banco. Supabase CLI para vincular o projeto e publicar as Edge Functions.
 
 ## Instalação e execução
 
@@ -280,7 +297,7 @@ VITE_SUPABASE_ANON_KEY=sua-chave-anonima
 VITE_DEFAULT_COMPANY_SLUG=luxcar
 ```
 
-5. No SQL Editor do Supabase, execute `MODELO_FISICO_COMPLETO.sql` em uma instalação nova. Em um banco existente, aplique as migrações versionadas em ordem. As migrações incluem isolamento multitenant, identidade visual, pagamentos, relacionamento cliente-loja, políticas RLS e solicitações de assinatura.
+5. Inicialize a configuração da Supabase CLI com `supabase init` se o projeto ainda estiver sem `supabase/config.toml`. Vincule o ambiente com `supabase link --project-ref <referência-do-projeto>` e aplique as migrações numeradas de `supabase/migrations/` com `supabase db push`. Em um banco existente, confira o histórico de migração antes de aplicar mudanças. O modelo consolidado serve como referência. Consulte [Supabase migrations](supabase/MIGRATIONS.md) para detalhes das funções e do banco.
 
 6. Inicie o servidor de desenvolvimento:
 
@@ -303,6 +320,7 @@ A aplicação ficará disponível, por padrão, em `http://localhost:5173`.
 | `pnpm test:e2e:ui` | Abre a interface interativa do Playwright |
 | `pnpm test:e2e:report` | Abre o último relatório HTML |
 | `pnpm check` | Valida tipos, testes e build de produção |
+| `bash scripts/test-db.sh` | Executa pgTAP e verifica a reaplicação das migrações em um Supabase local isolado |
 
 ### Migrar fotos antigas para o Supabase Storage
 
@@ -386,25 +404,34 @@ node --env-file=.env.local scripts/create-demo-accesses.mjs --apply
 | `/estoque` | Vitrine pública de veículos |
 | `/vehicles/:id` | Detalhes públicos de um veículo |
 | `/auth/login` | Acesso de usuários internos |
+| `/auth/register` | Solicitação de assinatura para uma nova loja |
+| `/auth/register/confirm` | Confirmação do e-mail e geração do checkout |
 | `/auth/forgot-password` | Solicitação de link de recuperação de senha |
 | `/auth/update-password` | Definição de nova senha após confirmar o link enviado por email |
 | `/client/login` | Acesso de clientes |
+| `/client/register` | Cadastro de clientes |
 | `/dashboard` | Painel administrativo |
 | `/dashboard/vehicles` | Gestão do estoque |
+| `/dashboard/leads` | Gestão e conversão de leads |
 | `/dashboard/negotiations` | Gestão das negociações |
 | `/dashboard/payments` | Pagamentos vinculados às negociações |
 | `/dashboard/team` | Administração dos acessos da empresa |
+| `/dashboard/settings` | Marca da loja, assinatura e renovação |
 | `/dashboard/platform` | Provisionamento de empresas pelo administrador da plataforma |
 | `/dashboard/reports` | Relatórios gerenciais |
 
-## Fluxo de desenvolvimento
+## Cadastro e assinatura
 
-O cadastro público recebe uma solicitação da assinatura completa. O administrador da plataforma confere o pagamento em `/dashboard/platform`, escolhe uma senha temporária e provisiona a concessionária e o admin inicial. As credenciais são exibidas ao operador para entrega manual ao proprietário; configure um canal seguro antes de automatizar esse envio.
+O responsável escolhe um dos planos Silver, Gold ou Platinum, com cobrança mensal ou anual. Após confirmar o e-mail, a aplicação registra a solicitação e apresenta o checkout da AbacatePay. Enquanto houver uma cobrança recente reutilizável, os termos do checkout são preservados. O webhook provisiona a loja após a confirmação do pagamento e envia o link de definição da primeira senha. O administrador da loja pode renovar a assinatura em `/dashboard/settings`.
+
+O painel `/dashboard/platform` também oferece provisionamento manual. Para habilitar o fluxo automático, configure os [secrets do webhook](#secrets-do-webhook-abacatepay), as URLs de redirecionamento e o modelo de recuperação descritos em [Supabase migrations](supabase/MIGRATIONS.md#e-mail-de-primeiro-acesso-após-o-pix).
+
+## Fluxo de desenvolvimento
 
 1. Crie uma branch a partir da `main`.
 2. Implemente a alteração mantendo todas as consultas internas escopadas por `company_id`.
 3. Para mudanças no banco, adicione uma migração SQL versionada e revise as políticas RLS.
-4. Execute `pnpm check` antes de criar o commit.
+4. Execute `pnpm check` e, para mudanças no banco, `bash scripts/test-db.sh` antes de criar o commit.
 5. Abra um pull request descrevendo impacto, testes e eventual procedimento de migração.
 
 Nunca utilize `service_role` no frontend. Essa chave é exclusiva de rotinas administrativas executadas em ambiente seguro.
@@ -420,7 +447,7 @@ Nome, logotipo, cores, favicon e domínio podem ser configurados por empresa. Cl
 O projeto possui configuração para deploy na Vercel:
 
 1. Configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` e `VITE_DEFAULT_COMPANY_SLUG` nas variáveis do projeto.
-2. Aplique e valide previamente as migrações no Supabase.
+2. Aplique e valide as migrações numeradas no Supabase. Publique `public-lead`, `admin-provision`, `subscription-register`, `create-charge` e `abacatepay-webhook` quando configurar o backend. O webhook externo é publicado com `--no-verify-jwt` e valida a assinatura da AbacatePay. Consulte [Supabase migrations](supabase/MIGRATIONS.md#pagamento-abacatepay-edge-functions).
 3. Execute `pnpm check` localmente ou no pipeline de CI.
 4. Publique a branch e valide o preview da Vercel.
 5. Faça merge na `main` somente após os testes; a Vercel produzirá o deploy de produção.
@@ -455,7 +482,7 @@ O arquivo [`DOCUMENTACAO_ACADEMICA.md`](DOCUMENTACAO_ACADEMICA.md) apresenta det
 
 Projeto acadêmico em desenvolvimento. Algumas funcionalidades e regras de negócio podem passar por ajustes conforme a evolução dos requisitos e a validação dos testes.
 
-O produto está estruturado como uma plataforma SaaS white label: uma assinatura completa reúne os recursos essenciais e profissionais, e cada concessionária recebe sua própria operação, equipe e vitrine personalizada.
+O produto está estruturado como uma plataforma SaaS white label com três planos. Cada concessionária recebe sua própria operação, equipe e vitrine personalizada.
 
 ## Autoria
 

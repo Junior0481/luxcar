@@ -153,6 +153,12 @@ export async function deleteVehicle(ctx: TenantContext, id: string): Promise<voi
   const { error } = await query;
   if (error) {
     log.error('deleteVehicle falhou', error);
+    if (error.code === '23503' && error.message.includes('negotiations_vehicle_company_fkey')) {
+      throw new AppError('conflict', {
+        userMessage: 'Não é possível excluir: este veículo possui negociações vinculadas.',
+        cause: error,
+      });
+    }
     throw normalizeSupabaseError(error);
   }
 }
