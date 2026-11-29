@@ -49,9 +49,14 @@ export function RegisterConfirmation() {
       return;
     }
 
+    const { data: charge, error: checkoutError } = await supabase.functions.invoke('create-charge', { body: { kind: 'signup' } });
+    if ((checkoutError as { context?: Response } | null)?.context?.status === 409) {
+      setStatus('error');
+      setMessage(await toFunctionUserMessage(checkoutError, 'Não foi possível gerar o pagamento. Tente novamente.'));
+      return;
+    }
+
     localStorage.removeItem(registrationDraftKey);
-    // Online payment: once AbacatePay confirms, the store is created and this email becomes the administrator.
-    const { data: charge } = await supabase.functions.invoke('create-charge', { body: { kind: 'signup' } });
     setStatus('success');
     if (charge?.url) {
       setCheckoutUrl(charge.url);

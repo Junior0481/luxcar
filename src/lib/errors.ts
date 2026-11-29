@@ -45,6 +45,9 @@ const businessMessages = new Set([
 ]);
 
 const functionMessages = new Set([
+  'Este endereço de loja já está em uso. Escolha outro.',
+  'A cobrança está sendo gerada. Aguarde alguns segundos e tente novamente.',
+  'Já existe uma cobrança em aberto. Use o link anterior ou fale com a equipe LuxCar para mudar o plano.',
   'Informe e-mail ou telefone para contato.',
   'Informe um nome com até 120 caracteres.',
   'E-mail inválido.',
