@@ -52,3 +52,7 @@ Após aplicar a migration 19, publique a Edge Function `admin-provision` atualiz
 2. Em **Authentication → URL Configuration**, confira o **Site URL** da LuxCar e a URL permitida `<SITE_URL>/auth/update-password`. A Edge Function usa o mesmo `SITE_URL` de `create-charge`.
 3. Em **Authentication → Email Templates → Reset password**, use o assunto **Defina sua senha LuxCar** e cole `supabase/templates/recovery.html`. O modelo também atende à recuperação pedida pelo cliente. Use o SMTP já configurado para o projeto.
 4. Publique a Edge Function e a aplicação. Valide um cadastro novo em sandbox. A entrega já confirmada fica registrada em `payment_charges.welcome_email_sent_at`. Se o envio falhar, a AbacatePay pode repetir o webhook sem reaplicar o pagamento. Cobranças anteriores e renovações não disparam boas-vindas.
+
+### Endereço da loja e criação do checkout
+
+Aplique `20261129000100_guard_signup_checkouts.sql` antes de publicar `subscription-register`, `create-charge` e `abacatepay-webhook`. O cadastro e o checkout recusam um endereço já usado por outra loja. Se o endereço for ocupado após a emissão de um checkout, a confirmação provisiona a loja com um endereço alternativo e preserva o envio de boas-vindas. A criação do checkout usa uma reserva por cadastro ou loja e reaproveita a cobrança pendente recente para os mesmos termos.

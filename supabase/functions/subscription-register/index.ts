@@ -73,6 +73,11 @@ Deno.serve(async (request) => {
       return json({ error: 'Esta conta não pode ser usada para solicitar uma nova loja.' }, 409);
     }
 
+    const { data: occupied, error: slugError } = await service.from('companies')
+      .select('id').eq('slug', values.slug).maybeSingle();
+    if (slugError) return json({ error: 'Não foi possível verificar o endereço da loja. Tente novamente.' }, 503);
+    if (occupied) return json({ error: 'Este endereço de loja já está em uso. Escolha outro.' }, 409);
+
     const cepResponse = await fetch(`https://viacep.com.br/ws/${values.postal_code}/json/`, { signal: AbortSignal.timeout(8000) });
     if (!cepResponse.ok) return json({ error: 'Não foi possível validar o CEP agora. Tente novamente.' }, 502);
     const cep = await cepResponse.json();

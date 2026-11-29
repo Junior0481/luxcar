@@ -51,10 +51,10 @@ Deno.serve(async (request) => {
     auth: { autoRefreshToken: false, persistSession: false, flowType: 'implicit' }
   });
   const paidAmount = checkout.paidAmount / 100;
-  const { data, error } = await service.rpc('apply_paid_charge', { p_provider_charge_id: checkout.id, p_paid_amount: paidAmount });
+  const { data, error } = await service.rpc('apply_paid_checkout', { p_provider_charge_id: checkout.id, p_paid_amount: paidAmount });
   if (error) {
-    // 500 makes AbacatePay retry; apply_paid_charge is idempotent.
-    console.error('apply_paid_charge failed:', checkout.id, error.message);
+    // 500 makes AbacatePay retry; reconciliation is idempotent.
+    console.error('apply_paid_checkout failed:', checkout.id, error.message);
     return json({ error: 'Processing failed' }, 500);
   }
   if (data?.status === 'unknown_charge') console.warn('Webhook for unknown charge:', checkout.id);

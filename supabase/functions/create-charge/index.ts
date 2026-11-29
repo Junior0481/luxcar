@@ -57,9 +57,13 @@ Deno.serve(async (request) => {
     if (kind === 'signup') {
       if (!user.email_confirmed_at || !user.email) return json({ error: 'Confirme seu email antes de pagar.' }, 401);
       const { data: subscriptionRequest } = await service.from('subscription_requests')
-        .select('id, plan, billing_cycle, company_name').eq('owner_email', user.email.toLowerCase())
+        .select('id, plan, billing_cycle, company_name, slug').eq('owner_email', user.email.toLowerCase())
         .eq('status', 'pending_payment').order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (!subscriptionRequest?.plan) return json({ error: 'Nenhuma solicitação aguardando pagamento para este email.' }, 404);
+      const { data: occupied, error: slugError } = await service.from('companies')
+        .select('id').eq('slug', subscriptionRequest.slug).maybeSingle();
+      if (slugError) return json({ error: 'Não foi possível verificar o endereço da loja. Tente novamente.' }, 503);
+      if (occupied) return json({ error: 'Este endereço de loja já está em uso. Escolha outro.' }, 409);
       target = {
         requestId: subscriptionRequest.id, companyId: null, planId: subscriptionRequest.plan,
         cycle: subscriptionRequest.billing_cycle === 'annual' ? 'annual' : 'monthly', label: subscriptionRequest.company_name
@@ -83,47 +87,66 @@ Deno.serve(async (request) => {
     const amount = Number(target.cycle === 'annual' ? plan.annual_price : plan.monthly_price);
     const cents = Math.round(amount * 100);
 
-    // Reuse a recent pending checkout for the same target and amount instead of creating duplicates.
-    let pendingQuery = service.from('payment_charges').select('checkout_url, amount, created_at')
-      .eq('kind', kind).eq('status', 'pending').eq('amount', amount)
-      .gte('created_at', new Date(Date.now() - REUSE_PENDING_MS).toISOString())
-      .order('created_at', { ascending: false }).limit(1);
-    pendingQuery = target.requestId ? pendingQuery.eq('subscription_request_id', target.requestId) : pendingQuery.eq('company_id', target.companyId);
-    const { data: pending } = await pendingQuery.maybeSingle();
-    if (pending) return json({ url: pending.checkout_url, amount, plan: plan.name, cycle: target.cycle, reused: true });
-
-    const productExternalId = `luxcar-${plan.id}-${target.cycle}-${cents}`;
-    const { data: storedProduct } = await service.from('abacatepay_products').select('product_id').eq('external_id', productExternalId).maybeSingle();
-    let productId = storedProduct?.product_id as string | undefined;
-    if (!productId) {
-      const product = await abacatepay('/products/create', apiKey, {
-        externalId: productExternalId,
-        name: `LuxCar ${plan.name} · ${target.cycle === 'annual' ? 'anual' : 'mensal'}`,
-        price: cents,
-        currency: 'BRL'
-      });
-      productId = product.id as string;
-      await service.from('abacatepay_products').upsert({ external_id: productExternalId, product_id: productId });
-    }
-
     const reference = target.requestId ? `request:${target.requestId}` : `company:${target.companyId}`;
-    const checkout = await abacatepay('/checkouts/create', apiKey, {
-      items: [{ id: productId, quantity: 1 }],
-      methods,
-      externalId: `${reference}:${Date.now()}`,
-      returnUrl: kind === 'signup' ? `${siteUrl}/auth/register` : `${siteUrl}/dashboard/settings`,
-      completionUrl: kind === 'signup' ? `${siteUrl}/auth/login?pagamento=confirmado` : `${siteUrl}/dashboard/settings?pagamento=confirmado`,
-      metadata: { kind, reference, plan: plan.id, cycle: target.cycle }
+    const leaseId = crypto.randomUUID();
+    const { data: claimed, error: claimError } = await service.rpc('claim_checkout_generation', {
+      p_target: reference, p_lease_id: leaseId,
     });
+    if (claimError) throw claimError;
+    if (!claimed) return json({ error: 'A cobrança está sendo gerada. Aguarde alguns segundos e tente novamente.' }, 409);
 
-    const { error: insertError } = await service.from('payment_charges').insert({
-      provider_charge_id: checkout.id, kind,
-      subscription_request_id: target.requestId, company_id: target.companyId,
-      plan: plan.id, billing_cycle: target.cycle, amount, checkout_url: checkout.url, created_by: profile.id
-    });
-    if (insertError) return json({ error: `Cobrança criada, mas não foi registrada: ${insertError.message}` }, 500);
+    try {
+      // Reuse a recent pending checkout for the same target and amount instead of creating duplicates.
+      let pendingQuery = service.from('payment_charges').select('checkout_url, amount, plan, billing_cycle, created_at')
+        .eq('kind', kind).eq('status', 'pending')
+        .gte('created_at', new Date(Date.now() - REUSE_PENDING_MS).toISOString())
+        .order('created_at', { ascending: false }).limit(1);
+      pendingQuery = target.requestId ? pendingQuery.eq('subscription_request_id', target.requestId) : pendingQuery.eq('company_id', target.companyId);
+      const { data: pending, error: pendingError } = await pendingQuery.maybeSingle();
+      if (pendingError) throw pendingError;
+      if (pending) {
+        if (Number(pending.amount) !== amount || pending.plan !== plan.id || pending.billing_cycle !== target.cycle) {
+          return json({ error: 'Já existe uma cobrança em aberto. Use o link anterior ou fale com a equipe LuxCar para mudar o plano.' }, 409);
+        }
+        return json({ url: pending.checkout_url, amount, plan: plan.name, cycle: target.cycle, reused: true });
+      }
 
-    return json({ url: checkout.url, amount, plan: plan.name, cycle: target.cycle, reused: false }, 201);
+      const productExternalId = `luxcar-${plan.id}-${target.cycle}-${cents}`;
+      const { data: storedProduct } = await service.from('abacatepay_products').select('product_id').eq('external_id', productExternalId).maybeSingle();
+      let productId = storedProduct?.product_id as string | undefined;
+      if (!productId) {
+        const product = await abacatepay('/products/create', apiKey, {
+          externalId: productExternalId,
+          name: `LuxCar ${plan.name} · ${target.cycle === 'annual' ? 'anual' : 'mensal'}`,
+          price: cents,
+          currency: 'BRL'
+        });
+        productId = product.id as string;
+        await service.from('abacatepay_products').upsert({ external_id: productExternalId, product_id: productId });
+      }
+
+      const checkout = await abacatepay('/checkouts/create', apiKey, {
+        items: [{ id: productId, quantity: 1 }],
+        methods,
+        externalId: `${reference}:${leaseId}`,
+        returnUrl: kind === 'signup' ? `${siteUrl}/auth/register` : `${siteUrl}/dashboard/settings`,
+        completionUrl: kind === 'signup' ? `${siteUrl}/auth/login?pagamento=confirmado` : `${siteUrl}/dashboard/settings?pagamento=confirmado`,
+        metadata: { kind, reference, plan: plan.id, cycle: target.cycle }
+      });
+
+      const { error: insertError } = await service.from('payment_charges').insert({
+        provider_charge_id: checkout.id, kind,
+        subscription_request_id: target.requestId, company_id: target.companyId,
+        plan: plan.id, billing_cycle: target.cycle, amount, checkout_url: checkout.url, created_by: profile.id
+      });
+      if (insertError) return json({ error: `Cobrança criada, mas não foi registrada: ${insertError.message}` }, 500);
+
+      return json({ url: checkout.url, amount, plan: plan.name, cycle: target.cycle, reused: false }, 201);
+    } finally {
+      const { error: releaseError } = await service.from('checkout_generation_locks')
+        .delete().eq('target', reference).eq('lease_id', leaseId);
+      if (releaseError) console.error('Checkout lock release failed:', releaseError.code);
+    }
   } catch (error) {
     console.error('create-charge failed:', error);
     return json({ error: 'Não foi possível gerar a cobrança agora. Tente novamente.' }, 502);
